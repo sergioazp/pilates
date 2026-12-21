@@ -18,20 +18,20 @@
     <script src="https://www.gstatic.com/firebasejs/10.10.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.10.0/firebase-messaging-compat.js"></script>
     
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
         /* ====== DESIGN TOKENS ====== */
         :root {
-            --bg:           #F6F5FB;
+            --bg:           #F7F4FA;
             --surface:      #FFFFFF;
-            --surface2:     #F9F8FD;
-            --ink:          #18162B;
-            --ink2:         #5A566E;
-            --ink3:         #A09DB8;
-            --accent:       #6366F1;
-            --accent-dark:  #4F46E5;
-            --accent-grad:  linear-gradient(135deg, #6366F1 0%, #764ba2 100%);
-            --accent-light: #EDEDFD;
+            --surface2:     #FAF8FC;
+            --ink:          #241B2F;
+            --ink2:         #5C5268;
+            --ink3:         #968BA3;
+            --accent:       #823CC6;
+            --accent-dark:  #6D2FAE;
+            --accent-grad:  linear-gradient(135deg, #823CC6 0%, #9E55D8 100%);
+            --accent-light: #F3ECFA;
             --purple-light: #F5EFFE;
             --danger:       #E04B3A;
             --danger-light: #FEECEB;
@@ -39,9 +39,9 @@
             --success-light:#DCFCE7;
             --warning:      #B45309;
             --warning-light:#FEF3C7;
-            --border:       #E4E2F0;
-            --radius:       12px;
-            --radius-sm:    7px;
+            --border:       #E7E0F0;
+            --radius:       16px;
+            --radius-sm:    12px;
         }
 
         * {
@@ -53,7 +53,7 @@
 
         body {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, #823CC6 0%, #9E55D8 100%);
             min-height: 100vh;
             min-height: 100dvh;
             padding: 20px;
@@ -65,7 +65,7 @@
             margin: 0 auto;
             background: var(--surface);
             border-radius: 18px;
-            box-shadow: 0 4px 40px rgba(99,102,241,0.10), 0 0 0 1px var(--border);
+            box-shadow: 0 4px 40px rgba(130,60,198,0.10), 0 0 0 1px var(--border);
             overflow: hidden;
             display: flex;
             flex-direction: column;
@@ -152,7 +152,7 @@
         }
 
         .card:hover {
-            box-shadow: 0 6px 20px rgba(99,102,241,0.10);
+            box-shadow: 0 6px 20px rgba(130,60,198,0.10);
             transform: translateY(-1px);
         }
 
@@ -160,7 +160,7 @@
 
         .card.clickable:hover {
             border-color: var(--accent);
-            box-shadow: 0 6px 20px rgba(99,102,241,0.15);
+            box-shadow: 0 6px 20px rgba(130,60,198,0.15);
         }
 
         .card h3 {
@@ -199,7 +199,7 @@
         }
 
         .btn-primary { background: var(--accent-grad); color: white; }
-        .btn-primary:hover { opacity: 0.9; box-shadow: 0 4px 12px rgba(99,102,241,0.3); transform: translateY(-1px); }
+        .btn-primary:hover { opacity: 0.9; box-shadow: 0 4px 12px rgba(130,60,198,0.3); transform: translateY(-1px); }
         .btn-danger { background: var(--danger); color: white; }
         .btn-danger:hover { opacity: 0.9; }
         .btn-success { background: var(--success); color: white; }
@@ -254,7 +254,7 @@
         .form-group textarea:focus {
             outline: none;
             border-color: var(--accent);
-            box-shadow: 0 0 0 3px rgba(99,102,241,0.12);
+            box-shadow: 0 0 0 3px rgba(130,60,198,0.12);
         }
 
         /* ====== ALERTS ====== */
@@ -418,7 +418,7 @@
                 border-bottom: none;
                 background: white;
                 flex-wrap: nowrap;
-                box-shadow: 0 -4px 16px rgba(99,102,241,0.08);
+                box-shadow: 0 -4px 16px rgba(130,60,198,0.08);
                 padding-bottom: env(safe-area-inset-bottom);
             }
 
@@ -489,6 +489,27 @@
         @media (max-width: 380px) {
             .tab { font-size: 0.53rem; }
             .tab-icon { font-size: 1.1rem; }
+        }
+
+        /* ====== DISEÑO NUEVO ====== */
+        body { background: var(--bg); padding: 12px; }
+        body:has(.login-card) { background: var(--accent-grad); }
+        .login-card { border-radius: 28px !important; box-shadow: 0 25px 50px rgba(36,27,47,0.25) !important; padding: 32px 28px !important; }
+        .container { max-width: 1024px; border-radius: 24px; min-height: calc(100vh - 24px); box-shadow: 0 12px 40px -12px rgba(130,60,198,0.18), 0 0 0 1px var(--border); overflow: clip; }
+        .header { padding: 14px 22px; }
+        .marca { display: flex; align-items: baseline; gap: 6px; color: white; font-weight: 300; font-size: 0.8rem; letter-spacing: 0.2em; }
+        .marca i { font-family: 'Cormorant Garamond', serif; font-size: 1.4rem; letter-spacing: 0; }
+        .tabs { position: sticky; top: 0; z-index: 20; }
+        .card { border-radius: 16px; box-shadow: 0 1px 3px rgba(36,27,47,0.05); }
+        .agenda-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: white; border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; margin-bottom: 10px; }
+        @media (max-width: 768px) {
+            body { padding: 0; }
+            body:has(.login-card) { padding: 16px; }
+            .container { border-radius: 0; min-height: 100dvh; box-shadow: none; }
+            .tabs { position: sticky; top: 0; bottom: auto; border-top: none; border-bottom: 1px solid var(--border); box-shadow: none; padding-bottom: 0; overflow-x: auto; }
+            .tab { font-size: 0.72rem; flex: 1 0 auto; border-top: none !important; border-bottom: 2px solid transparent !important; }
+            .tab.active { border-bottom-color: var(--accent) !important; }
+            .content, .footer { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
         }
     </style>
 </head>
@@ -1573,14 +1594,14 @@
             // ── Vista: Recuperar Contraseña ──
             if (vista === 'resetPassword') {
                 return (
-                    <div style={{maxWidth: '400px', margin: '50px auto', background: 'white', padding: '40px', borderRadius: '12px', boxShadow: '0 10px 30px rgba(0,0,0,0.2)'}}>
+                    <div className="login-card" style={{maxWidth: '400px', margin: '50px auto', background: 'white', padding: '40px', borderRadius: '12px', boxShadow: '0 10px 30px rgba(0,0,0,0.2)'}}>
                         <div style={{textAlign: 'center', marginBottom: '20px'}}>
                             <svg width="50" height="50" viewBox="0 0 100 100" style={{margin: '0 auto'}}>
-                                <circle cx="50" cy="50" r="48" fill="#667eea" opacity="0.1" stroke="#667eea" strokeWidth="2"/>
-                                <text x="50" y="65" fontSize="50" fontWeight="bold" textAnchor="middle" fill="#667eea" fontFamily="Arial">M</text>
+                                <circle cx="50" cy="50" r="48" fill="#823CC6" opacity="0.1" stroke="#823CC6" strokeWidth="2"/>
+                                <text x="50" y="65" fontSize="50" fontWeight="bold" textAnchor="middle" fill="#823CC6" fontFamily="Arial">M</text>
                             </svg>
                         </div>
-                        <h2 style={{textAlign: 'center', marginBottom: '30px', color: '#667eea'}}>
+                        <h2 style={{textAlign: 'center', marginBottom: '30px', color: '#823CC6'}}>
                             Recuperar Contraseña
                         </h2>
                         
@@ -1620,14 +1641,14 @@
             // ── Vista: Activar Cuenta ──
             if (vista === 'activarCuenta') {
                 return (
-                    <div style={{maxWidth: '400px', margin: '50px auto', background: 'white', padding: '40px', borderRadius: '12px', boxShadow: '0 10px 30px rgba(0,0,0,0.2)'}}>
+                    <div className="login-card" style={{maxWidth: '400px', margin: '50px auto', background: 'white', padding: '40px', borderRadius: '12px', boxShadow: '0 10px 30px rgba(0,0,0,0.2)'}}>
                         <div style={{textAlign: 'center', marginBottom: '20px'}}>
                             <svg width="50" height="50" viewBox="0 0 100 100" style={{margin: '0 auto'}}>
-                                <circle cx="50" cy="50" r="48" fill="#667eea" opacity="0.1" stroke="#667eea" strokeWidth="2"/>
-                                <text x="50" y="65" fontSize="50" fontWeight="bold" textAnchor="middle" fill="#667eea" fontFamily="Arial">M</text>
+                                <circle cx="50" cy="50" r="48" fill="#823CC6" opacity="0.1" stroke="#823CC6" strokeWidth="2"/>
+                                <text x="50" y="65" fontSize="50" fontWeight="bold" textAnchor="middle" fill="#823CC6" fontFamily="Arial">M</text>
                             </svg>
                         </div>
-                        <h2 style={{textAlign: 'center', marginBottom: '20px', color: '#667eea'}}>
+                        <h2 style={{textAlign: 'center', marginBottom: '20px', color: '#823CC6'}}>
                             Activar mi Cuenta
                         </h2>
                         
@@ -1670,7 +1691,7 @@
             
             // ── Vista: Login principal ──
             return (
-                <div style={{maxWidth: '400px', margin: '50px auto', background: 'white', padding: '40px', borderRadius: '12px', boxShadow: '0 10px 30px rgba(0,0,0,0.2)'}}>
+                <div className="login-card" style={{maxWidth: '400px', margin: '50px auto', background: 'white', padding: '40px', borderRadius: '12px', boxShadow: '0 10px 30px rgba(0,0,0,0.2)'}}>
                     <div style={{textAlign: 'center', marginBottom: '30px'}}>
                         <LogoSVG width={200} style={{margin: '0 auto'}} />
                     </div>
@@ -1718,7 +1739,7 @@
                     <div style={{marginTop: '20px', textAlign: 'center'}}>
                         <button 
                             onClick={() => { setVista('resetPassword'); setError(''); }}
-                            style={{background: 'none', border: 'none', color: '#667eea', cursor: 'pointer', textDecoration: 'underline', fontSize: '0.9rem'}}
+                            style={{background: 'none', border: 'none', color: '#823CC6', cursor: 'pointer', textDecoration: 'underline', fontSize: '0.9rem'}}
                         >
                             ¿Olvidaste tu contraseña?
                         </button>
@@ -1803,7 +1824,7 @@
                                 </span>
                                 {guardando && <span style={{marginLeft: '8px', fontSize: '0.8rem', opacity: 0.8, color: 'white'}}>💾 Guardando...</span>}
                             </div>
-                            <HeaderLogoSVG width={120} style={{filter: 'brightness(0) invert(1)', opacity: 0.9}} />
+                            <span className="marca">MARINA <i>pilates</i></span>
                         </div>
                     </div>
                     
@@ -1823,7 +1844,7 @@
                                 height: '100vh',
                                 background: 'white',
                                 zIndex: 1000,
-                                boxShadow: '4px 0 30px rgba(99,102,241,0.15)',
+                                boxShadow: '4px 0 30px rgba(130,60,198,0.15)',
                                 overflowY: 'auto',
                                 display: 'flex',
                                 flexDirection: 'column'
@@ -1831,7 +1852,7 @@
                                 {/* Header del menú */}
                                 <div style={{
                                     padding: '18px 20px',
-                                    background: 'linear-gradient(135deg, #6366F1 0%, #764ba2 100%)',
+                                    background: 'linear-gradient(135deg, #823CC6 0%, #9E55D8 100%)',
                                     color: 'white',
                                     display: 'flex',
                                     justifyContent: 'space-between',
@@ -1874,9 +1895,9 @@
                                                 width: '100%',
                                                 padding: '13px 20px',
                                                 border: 'none',
-                                                background: tabActiva === item.id ? '#EDEDFD' : 'transparent',
-                                                borderLeft: tabActiva === item.id ? '3px solid #6366F1' : '3px solid transparent',
-                                                color: tabActiva === item.id ? '#6366F1' : '#5A566E',
+                                                background: tabActiva === item.id ? '#F3ECFA' : 'transparent',
+                                                borderLeft: tabActiva === item.id ? '3px solid #823CC6' : '3px solid transparent',
+                                                color: tabActiva === item.id ? '#823CC6' : '#5A566E',
                                                 cursor: 'pointer',
                                                 fontSize: '0.9rem',
                                                 fontFamily: "'Inter', sans-serif",
@@ -2082,7 +2103,7 @@
                     <div className="table-responsive">
                         <table style={{width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem'}}>
                             <thead>
-                                <tr style={{background: '#667eea', color: 'white'}}>
+                                <tr style={{background: '#823CC6', color: 'white'}}>
                                     <th style={{padding: '10px', border: '1px solid #dee2e6', textAlign: 'left'}}>Hora</th>
                                     {diasSemana.map((fecha, i) => (
                                         <th key={i} style={{padding: '10px', border: '1px solid #dee2e6', textAlign: 'center', minWidth: '120px'}}>
@@ -2119,7 +2140,7 @@
                                                     </div>
                                                     <div style={{marginBottom: '5px'}}>
                                                         {alumnosHoy.map((alumno, idx) => (
-                                                            <div key={idx} style={{fontSize: '0.7rem', padding: '2px', background: alumno.esRecupero ? '#28a745' : '#667eea', color: 'white', borderRadius: '3px', marginBottom: '2px'}}>
+                                                            <div key={idx} style={{fontSize: '0.7rem', padding: '2px', background: alumno.esRecupero ? '#28a745' : '#823CC6', color: 'white', borderRadius: '3px', marginBottom: '2px'}}>
                                                                 {alumno.esRecupero ? '🔄 ' : ''}{obtenerNombreCorto(alumno)}
                                                             </div>
                                                         ))}
@@ -2185,13 +2206,13 @@
                             return (
                                 <div key={plan} className="card clickable" onClick={() => setModalPlan(plan)}>
                                     <h3>{plan.replace('_', ' ').toUpperCase()}</h3>
-                                    <div style={{fontSize: '2rem', fontWeight: 'bold', color: '#667eea', textAlign: 'center', marginTop: '10px'}}>
+                                    <div style={{fontSize: '2rem', fontWeight: 'bold', color: '#823CC6', textAlign: 'center', marginTop: '10px'}}>
                                         {cantidad}
                                     </div>
                                     <div style={{textAlign: 'center', color: '#6c757d'}}>
                                         alumnos
                                     </div>
-                                    <div style={{textAlign: 'center', marginTop: '10px', fontSize: '0.9rem', color: '#667eea'}}>
+                                    <div style={{textAlign: 'center', marginTop: '10px', fontSize: '0.9rem', color: '#823CC6'}}>
                                         👆 Click para ver lista
                                     </div>
                                 </div>
@@ -2362,12 +2383,12 @@
                         <div style={{display: 'flex', border: '2px solid #e9ecef', borderRadius: '8px', overflow: 'hidden'}}>
                             <button
                                 onClick={() => setVistaLista(false)}
-                                style={{padding: '10px 16px', border: 'none', cursor: 'pointer', background: !vistaLista ? '#667eea' : 'white', color: !vistaLista ? 'white' : '#6c757d', fontWeight: 600, fontSize: '1rem'}}
+                                style={{padding: '10px 16px', border: 'none', cursor: 'pointer', background: !vistaLista ? '#823CC6' : 'white', color: !vistaLista ? 'white' : '#6c757d', fontWeight: 600, fontSize: '1rem'}}
                                 title="Vista tarjetas"
                             >⊞</button>
                             <button
                                 onClick={() => setVistaLista(true)}
-                                style={{padding: '10px 16px', border: 'none', cursor: 'pointer', background: vistaLista ? '#667eea' : 'white', color: vistaLista ? 'white' : '#6c757d', fontWeight: 600, fontSize: '1rem'}}
+                                style={{padding: '10px 16px', border: 'none', cursor: 'pointer', background: vistaLista ? '#823CC6' : 'white', color: vistaLista ? 'white' : '#6c757d', fontWeight: 600, fontSize: '1rem'}}
                                 title="Vista lista"
                             >☰</button>
                         </div>
@@ -2669,8 +2690,8 @@
                                                         style={{
                                                             padding: '8px 16px',
                                                             borderRadius: '8px',
-                                                            border: `2px solid ${seleccionado ? '#667eea' : '#dee2e6'}`,
-                                                            background: seleccionado ? '#667eea' : 'white',
+                                                            border: `2px solid ${seleccionado ? '#823CC6' : '#dee2e6'}`,
+                                                            background: seleccionado ? '#823CC6' : 'white',
                                                             color: seleccionado ? 'white' : '#495057',
                                                             cursor: 'pointer',
                                                             fontWeight: seleccionado ? 700 : 400,
@@ -2883,7 +2904,7 @@
                         }).map(plan => (
                             <div key={plan} className="card">
                                 <h3>{plan.replace('_', ' ').toUpperCase()}</h3>
-                                <div style={{fontSize: '2rem', fontWeight: 'bold', color: '#667eea', textAlign: 'center', margin: '20px 0'}}>
+                                <div style={{fontSize: '2rem', fontWeight: 'bold', color: '#823CC6', textAlign: 'center', margin: '20px 0'}}>
                                     ${editando ? (
                                         <input 
                                             type="number"
@@ -3007,13 +3028,13 @@
                     <div className="grid">
                         {solicitudesPendientes.map(solicitud => (
                             <div key={solicitud.id} className="card">
-                                <h3 style={{color: '#667eea', marginBottom: '15px'}}>
+                                <h3 style={{color: '#823CC6', marginBottom: '15px'}}>
                                     {solicitud.alumnoNombre}
                                 </h3>
-                                <div style={{fontSize: '1.2rem', fontWeight: 'bold', textAlign: 'center', color: '#667eea', marginBottom: '10px'}}>
+                                <div style={{fontSize: '1.2rem', fontWeight: 'bold', textAlign: 'center', color: '#823CC6', marginBottom: '10px'}}>
                                     {formatearFecha(solicitud.fecha)}
                                 </div>
-                                <div style={{fontSize: '1.8rem', fontWeight: 'bold', textAlign: 'center', color: '#667eea', margin: '10px 0'}}>
+                                <div style={{fontSize: '1.8rem', fontWeight: 'bold', textAlign: 'center', color: '#823CC6', margin: '10px 0'}}>
                                     {solicitud.hora}
                                 </div>
                                 <div className="info-row">
@@ -3056,6 +3077,7 @@
         function AlumnoDashboard({ alumno, alumnos, horarios, precios, cancelaciones, setCancelaciones, cancelacionesAlumno, setCancelacionesAlumno, solicitudes, recuperos, onLogout, recargarDatos }) {
             const [tabActiva, setTabActiva] = useState('misClases');
             const [mesSeleccionado, setMesSeleccionado] = useState(new Date());
+            const [vista, setVista] = useState('agenda');
             const [clasesCanceladas, setClasesCanceladas] = useState({}); // {fecha-horario: true}
             
             // Función para formatear fecha como "Viernes 13/2/26"
@@ -3157,10 +3179,35 @@
                             </button>
                         </div>
                         
+                        <div style={{display: 'flex', gap: '8px', marginBottom: '14px'}}>
+                            {[['agenda', 'Agenda'], ['calendario', 'Calendario']].map(([id, texto]) => (
+                                <button key={id} className={`btn ${vista === id ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setVista(id)}>{texto}</button>
+                            ))}
+                        </div>
+                        
+                        {vista === 'agenda' ? (() => {
+                            const proximas = diasDelMes
+                                .flatMap(d => d.clases)
+                                .filter(c => new Date(`${c.fecha}T${c.hora}:00`) >= new Date())
+                                .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
+                            if (proximas.length === 0) return <div className="alert alert-info">No tenés próximas clases en este mes.</div>;
+                            return proximas.map(c => (
+                                <div key={`${c.fecha}-${c.hora}-${c.tipo}`} className="agenda-item">
+                                    <div style={{opacity: c.cancelada ? 0.5 : 1}}>
+                                        <div style={{fontWeight: 600}}>{formatearFecha(c.fecha)}</div>
+                                        <div style={{fontSize: '1.4rem', fontWeight: 700, color: '#823CC6'}}>{c.hora}</div>
+                                    </div>
+                                    {c.cancelada ? <span className="badge badge-danger">Cancelada</span>
+                                        : c.tipo === 'pendiente' ? <span className="badge badge-warning">Recupero pendiente</span>
+                                        : c.tipo === 'recupero' ? <span className="badge badge-success">Recupero aprobado</span>
+                                        : <button className="btn btn-secondary" onClick={() => handleCancelar(c.horario, c.fecha)}>Cancelar clase</button>}
+                                </div>
+                            ));
+                        })() : (
                         <div style={{display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '5px'}}>
                             {/* Cabecera días */}
                             {diasSemana.map(dia => (
-                                <div key={dia} style={{textAlign: 'center', fontWeight: 'bold', color: '#667eea', padding: '10px', background: '#f8f9fa', borderRadius: '8px'}}>
+                                <div key={dia} style={{textAlign: 'center', fontWeight: 'bold', color: '#823CC6', padding: '10px', background: '#f8f9fa', borderRadius: '8px'}}>
                                     {dia}
                                 </div>
                             ))}
@@ -3180,7 +3227,7 @@
                                         background: dia.esFeriado ? '#fff3cd' : dia.esHoy ? '#e7f3ff' : 'white',
                                     }}
                                 >
-                                    <div className="cal-num" style={{fontWeight: 'bold', color: dia.esHoy ? '#667eea' : '#495057', marginBottom: '5px'}}>
+                                    <div className="cal-num" style={{fontWeight: 'bold', color: dia.esHoy ? '#823CC6' : '#495057', marginBottom: '5px'}}>
                                         {dia.numero}
                                     </div>
                                     {dia.esFeriado && (
@@ -3194,7 +3241,7 @@
                                         const esPendiente = clase.tipo === 'pendiente';
                                         const fechaClaseObj = new Date(`${clase.fecha}T${clase.hora}:00`);
                                         const yaPaso = fechaClaseObj < new Date();
-                                        const bgColor = estaCancelada ? '#ccc' : esRecupero ? '#28a745' : esPendiente ? '#ff9800' : '#667eea';
+                                        const bgColor = estaCancelada ? '#ccc' : esRecupero ? '#28a745' : esPendiente ? '#ff9800' : '#823CC6';
                                         
                                         return (
                                             <div key={idx} style={{marginBottom: '3px'}}>
@@ -3233,8 +3280,10 @@
                             ))}
                         </div>
                         
+                        )}
+                        
                         <div style={{marginTop: '15px', display: 'flex', gap: '15px', flexWrap: 'wrap', fontSize: '0.8rem'}}>
-                            <span><span style={{display:'inline-block', width:'12px', height:'12px', background:'#667eea', borderRadius:'3px', marginRight:'4px'}}></span>Clase regular</span>
+                            <span><span style={{display:'inline-block', width:'12px', height:'12px', background:'#823CC6', borderRadius:'3px', marginRight:'4px'}}></span>Clase regular</span>
                             <span><span style={{display:'inline-block', width:'12px', height:'12px', background:'#28a745', borderRadius:'3px', marginRight:'4px'}}></span>Recupero aprobado 🔄</span>
                             <span><span style={{display:'inline-block', width:'12px', height:'12px', background:'#ff9800', borderRadius:'3px', marginRight:'4px'}}></span>Recupero pendiente ⏳</span>
                             <span><span style={{display:'inline-block', width:'12px', height:'12px', background:'#ccc', borderRadius:'3px', marginRight:'4px'}}></span>Cancelada</span>
@@ -3392,7 +3441,7 @@
                             <span style={{fontSize: '1.1rem', fontWeight: '600'}}>
                                 Hola, {alumno?.nombre || 'Alumno'}!
                             </span>
-                            <HeaderLogoSVG width={120} style={{filter: 'brightness(0) invert(1)', opacity: 0.9}} />
+                            <span className="marca">MARINA <i>pilates</i></span>
                         </div>
                     </div>
                     
@@ -3439,7 +3488,7 @@
                                     </div>
                                     <div className="info-row">
                                         <span className="label">Precio:</span>
-                                        <span className="value" style={{fontWeight: 'bold', color: '#667eea', fontSize: '1.1rem'}}>
+                                        <span className="value" style={{fontWeight: 'bold', color: '#823CC6', fontSize: '1.1rem'}}>
                                             {precios && alumno?.abono && precios[alumno.abono] ? '$' + precios[alumno.abono].toLocaleString('es-AR') : 'Cargando...'}
                                         </span>
                                     </div>
@@ -3604,10 +3653,10 @@
                         <div className="grid">
                             {slots.map(slot => (
                                 <div key={`${slot.fecha}-${slot.hora}`} className="card" style={{borderColor: slot.yaSolicito ? '#ffc107' : '#e9ecef'}}>
-                                    <div style={{fontSize: '1.1rem', fontWeight: 'bold', color: '#667eea', textAlign: 'center', marginBottom: '6px'}}>
+                                    <div style={{fontSize: '1.1rem', fontWeight: 'bold', color: '#823CC6', textAlign: 'center', marginBottom: '6px'}}>
                                         {formatearFecha(slot.fecha)}
                                     </div>
-                                    <div style={{fontSize: '2rem', fontWeight: 'bold', color: '#667eea', textAlign: 'center', margin: '8px 0'}}>
+                                    <div style={{fontSize: '2rem', fontWeight: 'bold', color: '#823CC6', textAlign: 'center', margin: '8px 0'}}>
                                         {slot.hora}
                                     </div>
                                     {slot.yaSolicito ? (
