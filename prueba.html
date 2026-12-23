@@ -110,6 +110,19 @@ body:has(.login-card){background:linear-gradient(135deg,#823cc6,#9e55d8)}
 .gris{background:var(--surface2);color:var(--ink3)}
 .btn.cancelar{background:var(--danger-light);color:var(--danger);border-color:#f7c9c3;border-radius:12px}
 @media(max-width:768px){.tabs{padding:0 10px;gap:8px}.tab{font-size:.82rem}}
+.aviso{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:16px;margin-bottom:16px;border:1px solid #fbe39a;border-radius:16px;background:var(--warning-light);color:var(--warning)}
+.aviso small{display:block;font-size:.8rem}
+.aviso>span{background:#fff;color:var(--ink);padding:5px 12px;border-radius:99px;font-size:.75rem;font-weight:600}
+.dia{margin-bottom:12px}
+.turno{margin:0 8px 8px 0;min-height:40px;padding:8px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface2);color:var(--ink);font-size:.8rem;font-weight:600;cursor:pointer}
+.turno b{color:var(--success)}.turno b.espera{color:var(--warning)}
+.turno:hover:enabled{border-color:var(--accent)}
+.turno:disabled{opacity:.55;cursor:default}
+.mas{display:flex;justify-content:center;flex-wrap:wrap}
+dialog.popup{margin:auto;width:min(400px,calc(100% - 32px));border:0;border-radius:22px;padding:24px;text-align:center;color:var(--ink);white-space:pre-line}
+dialog.popup input{width:100%;margin-top:12px;padding:10px;font-size:1rem}
+dialog.popup div{margin-top:18px}
+dialog::backdrop,.modal{background:rgba(33,23,44,.45);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
 </style>
 </head>
 <body>
@@ -184,25 +197,7 @@ const inicializarPushAdmin = async () => {
     }
 };
 // Feriados de Argentina 2026 + opción para custom
-const FERIADOS_FIJOS = [
-    '2026-01-01', // Año Nuevo
-    '2026-02-09', // Carnaval
-    '2026-02-10', // Carnaval
-    '2026-03-24', // Memorial de Malvinas
-    '2026-04-02', // Día de Malvinas
-    '2026-04-10', // Viernes Santo
-    '2026-05-01', // Día del Trabajador
-    '2026-05-25', // Revolución de Mayo
-    '2026-06-17', // Guemes
-    '2026-06-20', // Bandera
-    '2026-07-09', // Independencia
-    '2026-07-17', // Muerte del Gral Güemes
-    '2026-08-17', // Muerte del Gral San Martín
-    '2026-10-12', // Respeto a la Diversidad Cultural
-    '2026-11-02', // Difuntos
-    '2026-12-08', // Inmaculada Concepción
-    '2026-12-25' // Navidad
-];
+const FERIADOS_FIJOS = [];
 // Helper para formatear fecha sin problemas de timezone
 const fechaLocal = (fecha) => {
     const y = fecha.getFullYear();
@@ -434,18 +429,202 @@ const FirebaseService = {
         });
     }
 };
+function abrirPopup(msg, botones, conTexto) {
+    return new Promise(resolve => {
+        const d = document.createElement('dialog');
+        d.className = 'popup';
+        const p = document.createElement('p');
+        p.textContent = msg;
+        d.append(p);
+        const input = conTexto && document.createElement('input');
+        if (input)
+            d.append(input);
+        const fila = document.createElement('div');
+        d.append(fila);
+        const cerrar = v => { d.close(); d.remove(); resolve(v); };
+        botones.forEach(([texto, clase, valor]) => {
+            const b = document.createElement('button');
+            b.textContent = texto;
+            b.className = 'btn ' + clase;
+            b.onclick = () => cerrar(valor && input ? input.value : valor);
+            fila.append(b);
+        });
+        d.oncancel = () => cerrar(false);
+        document.body.append(d);
+        d.showModal();
+    });
+}
+const popup = msg => abrirPopup(msg, [['Entendido', 'btn-primary', true]]);
+const preguntar = (msg, conTexto) => abrirPopup(msg, [['Volver', 'btn-secondary', false], ['Confirmar', 'btn-primary', true]], conTexto);
+const mesHoy = () => { const h = new Date(); return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}`; };
+const VENCIDO = new Date().getDate() >= 10;
+function saldoRecuperos(a, cancelaciones, recuperos) {
+    const mes = mesHoy(), delMes = x => x.alumnoId === a.id && String(x.fecha).startsWith(mes);
+    const canceladas = cancelaciones.filter(c => delMes(c) && c.puedeRecuperar).length;
+    const tope = Math.min(parseInt(a.abono) || 0, canceladas);
+    return Math.max(0, tope + (a.extras?.[mes] || 0) - recuperos.filter(delMes).length);
+}
+function PagoModal({ alumno, precios, onClose }) {
+    const mes = mesHoy(), pagado = alumno.pagoMes === mes;
+    const [fecha, setFecha] = React.useState(fechaLocal(new Date()));
+    const [medio, setMedio] = React.useState('Transferencia');
+    const [monto, setMonto] = React.useState(precios[alumno.abono] || '');
+    const ref = db.collection('alumnos').doc(alumno.id), pago = db.collection('pagos').doc(`${alumno.id}_${mes}`);
+    const guardar = async (lote) => { try {
+        await lote.commit();
+    }
+    catch (e) {
+        popup('No se pudo guardar. Revisá las reglas de Firestore.');
+    } };
+    const registrar = async () => {
+        if (!(Number(monto) > 0))
+            return popup('Ingresá el monto.');
+        const lote = db.batch();
+        lote.set(pago, { alumnoId: alumno.id, alumnoNombre: `${alumno.nombre} ${alumno.apellido}`, mes, fecha, medio, monto: Number(monto) });
+        lote.update(ref, { pagoMes: mes });
+        await guardar(lote);
+        onClose();
+    };
+    const anular = async () => {
+        if (!await preguntar('¿Anular el pago de este mes?'))
+            return;
+        const lote = db.batch();
+        lote.delete(pago);
+        lote.update(ref, { pagoMes: null });
+        await guardar(lote);
+        onClose();
+    };
+    const extra = async (n) => { await ref.update({ [`extras.${mes}`]: firebase.firestore.FieldValue.increment(n) }); };
+    return (React.createElement("div", { className: "modal", onClick: onClose },
+        React.createElement("div", { className: "modal-content", onClick: e => e.stopPropagation() },
+            React.createElement("div", { className: "modal-header" },
+                React.createElement("h3", null,
+                    alumno.nombre,
+                    " ",
+                    alumno.apellido),
+                React.createElement("button", { className: "close-btn", onClick: onClose }, "\u00D7")),
+            React.createElement("p", { className: "value" }, alumno.email),
+            React.createElement("div", { className: "info-row" },
+                React.createElement("span", null,
+                    "Recuperos disponibles este mes: ",
+                    React.createElement("b", null, alumno.clasesPendientes))),
+            React.createElement("div", { className: "info-row" },
+                React.createElement("span", null,
+                    "Extra manual: ",
+                    React.createElement("b", null, alumno.extras?.[mes] || 0)),
+                React.createElement("span", null,
+                    React.createElement("button", { className: "btn btn-secondary", disabled: !alumno.extras?.[mes], onClick: () => extra(-1) }, "\u22121"),
+                    React.createElement("button", { className: "btn btn-primary", onClick: () => extra(1) }, "+1 recupero"))),
+            pagado ? React.createElement("div", { style: { marginTop: 16 } },
+                React.createElement("span", { className: "badge badge-success" }, "Pagado este mes"),
+                " ",
+                React.createElement("button", { className: "btn btn-danger", onClick: anular }, "Anular pago")) : (React.createElement("div", { style: { marginTop: 16 } },
+                React.createElement("div", { className: "form-group" },
+                    React.createElement("label", null, "Fecha de pago"),
+                    React.createElement("input", { type: "date", value: fecha, onChange: e => setFecha(e.target.value) })),
+                React.createElement("div", { className: "form-group" },
+                    React.createElement("label", null, "Medio de pago"),
+                    React.createElement("select", { value: medio, onChange: e => setMedio(e.target.value) },
+                        React.createElement("option", null, "Transferencia"),
+                        React.createElement("option", null, "Efectivo"),
+                        React.createElement("option", null, "Mercado Pago"),
+                        React.createElement("option", null, "Tarjeta"))),
+                React.createElement("div", { className: "form-group" },
+                    React.createElement("label", null, "Monto"),
+                    React.createElement("input", { type: "number", value: monto, onChange: e => setMonto(e.target.value) })),
+                React.createElement("button", { className: "btn btn-success", onClick: registrar }, "Confirmar pago"))))));
+}
+function PagosTab({ alumnos }) {
+    const [pagos, setPagos] = React.useState([]);
+    const [mes, setMes] = React.useState(mesHoy());
+    const [texto, setTexto] = React.useState('');
+    React.useEffect(() => db.collection('pagos').onSnapshot(s => setPagos(s.docs.map(d => d.data())), () => popup('No se pudo leer el registro de pagos. Revisá las reglas.')), []);
+    const coincide = n => n.toLowerCase().includes(texto.toLowerCase());
+    const lista = pagos.filter(p => (!mes || p.mes === mes) && coincide(p.alumnoNombre)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const deben = mes === mesHoy() ? alumnos.filter(a => a.pagoMes !== mes && coincide(`${a.nombre} ${a.apellido}`)) : [];
+    return (React.createElement("div", null,
+        React.createElement("div", { className: "form-group" },
+            React.createElement("label", null, "Mes (vac\u00EDo = todo el historial)"),
+            React.createElement("input", { type: "month", value: mes, onChange: e => setMes(e.target.value) })),
+        React.createElement("div", { className: "form-group" },
+            React.createElement("input", { placeholder: "Buscar alumno", value: texto, onChange: e => setTexto(e.target.value) })),
+        deben.length > 0 && React.createElement("div", { className: `alert ${VENCIDO ? 'alert-danger' : 'alert-info'}` },
+            React.createElement("b", null,
+                VENCIDO ? 'PENDIENTE' : 'Por pagar',
+                " (",
+                deben.length,
+                "):"),
+            " ",
+            deben.map(a => `${a.nombre} ${a.apellido}`).join(', ')),
+        React.createElement("h3", null,
+            "Total: $",
+            lista.reduce((t, p) => t + p.monto, 0).toLocaleString('es-AR')),
+        React.createElement("div", { className: "table-responsive" },
+            React.createElement("table", null,
+                React.createElement("thead", null,
+                    React.createElement("tr", null,
+                        React.createElement("th", null, "Fecha"),
+                        React.createElement("th", null, "Alumno"),
+                        React.createElement("th", null, "Medio"),
+                        React.createElement("th", null, "Monto"))),
+                React.createElement("tbody", null, lista.map(p => React.createElement("tr", { key: p.alumnoId + p.mes },
+                    React.createElement("td", null, p.fecha.split('-').reverse().join('/')),
+                    React.createElement("td", null, p.alumnoNombre),
+                    React.createElement("td", null, p.medio),
+                    React.createElement("td", null,
+                        "$",
+                        p.monto.toLocaleString('es-AR')))))))));
+}
+function FeriadosAdmin() {
+    const [fecha, setFecha] = React.useState('');
+    const cambiar = async (campo, otro) => {
+        if (!fecha)
+            return;
+        const F = firebase.firestore.FieldValue;
+        await db.collection('config').doc('feriados').set({ [campo]: F.arrayUnion(fecha), [otro]: F.arrayRemove(fecha) }, { merge: true });
+        popup('Calendario actualizado.');
+    };
+    return (React.createElement("div", { className: "card", style: { marginTop: 16 } },
+        React.createElement("h3", null, "Feriados y d\u00EDas sin clases"),
+        React.createElement("p", { className: "value" }, "Los nacionales se cargan solos. Ac\u00E1 pod\u00E9s agregar o habilitar un d\u00EDa."),
+        React.createElement("div", { className: "form-group" },
+            React.createElement("input", { type: "date", value: fecha, onChange: e => setFecha(e.target.value) })),
+        React.createElement("button", { className: "btn btn-primary", onClick: () => cambiar('agregados', 'quitados') }, "Sin clases"),
+        React.createElement("button", { className: "btn btn-secondary", onClick: () => cambiar('quitados', 'agregados') }, "Hay clases")));
+}
 function App() {
     const [cargando, setCargando] = useState(true);
     const [userType, setUserType] = useState(null);
     const [usuarioActual, setUsuarioActual] = useState(null);
     const [authUser, setAuthUser] = useState(null);
-    const [alumnos, setAlumnos] = useState([]);
+    const [alumnosBase, setAlumnos] = useState([]);
     const [horarios, setHorarios] = useState({});
     const [precios, setPrecios] = useState({});
     const [cancelaciones, setCancelaciones] = useState([]);
     const [cancelacionesAlumno, setCancelacionesAlumno] = useState([]);
     const [solicitudes, setSolicitudes] = useState([]);
     const [recuperos, setRecuperos] = useState([]);
+    const alumnos = React.useMemo(() => alumnosBase.map(x => ({ ...x, clasesPendientes: saldoRecuperos(x, cancelacionesAlumno, recuperos) })), [alumnosBase, cancelacionesAlumno, recuperos]);
+    const [, setFeriados] = useState('');
+    React.useEffect(() => {
+        if (!authUser)
+            return;
+        let manual = {}, oficiales = [];
+        const aplicar = () => {
+            const q = manual.quitados || [];
+            FERIADOS_FIJOS.splice(0, FERIADOS_FIJOS.length, ...[...oficiales, ...(manual.agregados || [])].filter(f => !q.includes(f)));
+            setFeriados(FERIADOS_FIJOS.join());
+        };
+        const anio = new Date().getFullYear();
+        Promise.all([anio, anio + 1].map(y => fetch(`https://api.argentinadatos.com/v1/feriados/${y}/`).then(r => r.ok ? r.json() : []).catch(() => [])))
+            .then(l => { oficiales = l.flat().map(f => f.fecha); aplicar(); });
+        return db.collection('config').doc('feriados').onSnapshot(d => { manual = d.data() || {}; aplicar(); }, () => { });
+    }, [authUser]);
+    React.useEffect(() => {
+        if (authUser?.email !== 'marinapilatesestudio@gmail.com')
+            return;
+        alumnosBase.forEach(x => x.email && db.collection('alumnos_autorizados').doc(x.email.toLowerCase()).set({ email: x.email.toLowerCase() }).catch(() => { }));
+    }, [authUser, alumnosBase.map(x => x.email).join()]);
     // PASO 1: Detectar estado de autenticación (esto es lo ÚNICO que corre sin auth)
     useEffect(() => {
         const unsubscribe = firebase.auth().onAuthStateChanged((user) => {
@@ -606,11 +785,11 @@ function App() {
     }
     // Admin autenticado
     if (userType === 'admin') {
-        return React.createElement(AdminDashboard, { alumnos: alumnos, setAlumnos: setAlumnos, horarios: horarios, setHorarios: setHorarios, precios: precios, setPrecios: setPrecios, cancelaciones: cancelaciones, setCancelaciones: setCancelaciones, cancelacionesAlumno: cancelacionesAlumno, solicitudes: solicitudes, setSolicitudes: setSolicitudes, recuperos: recuperos, onLogout: handleLogout, recargarDatos: cargarDatos });
+        return React.createElement(AdminDashboard, { alumnos: alumnos, setAlumnos: setAlumnos, horarios: horarios, setHorarios: setHorarios, precios: { '5x_semana': 0, ...precios }, setPrecios: setPrecios, cancelaciones: cancelaciones, setCancelaciones: setCancelaciones, cancelacionesAlumno: cancelacionesAlumno, solicitudes: solicitudes, setSolicitudes: setSolicitudes, recuperos: recuperos, onLogout: handleLogout, recargarDatos: cargarDatos });
     }
     // Alumno autenticado con datos cargados
     if (userType === 'alumno' && usuarioActual) {
-        return React.createElement(AlumnoDashboard, { alumno: usuarioActual, alumnos: alumnos, horarios: horarios, precios: precios, cancelaciones: cancelaciones, setCancelaciones: setCancelaciones, cancelacionesAlumno: cancelacionesAlumno, setCancelacionesAlumno: setCancelacionesAlumno, solicitudes: solicitudes, recuperos: recuperos, onLogout: handleLogout, recargarDatos: cargarDatos });
+        return React.createElement(AlumnoDashboard, { alumno: usuarioActual, alumnos: alumnos, horarios: horarios, precios: { '5x_semana': 0, ...precios }, cancelaciones: cancelaciones, setCancelaciones: setCancelaciones, cancelacionesAlumno: cancelacionesAlumno, setCancelacionesAlumno: setCancelacionesAlumno, solicitudes: solicitudes, recuperos: recuperos, onLogout: handleLogout, recargarDatos: cargarDatos });
     }
     // Estado transitorio: autenticado pero resolviendo tipo/datos
     return (React.createElement("div", { className: "container" },
@@ -683,12 +862,6 @@ function LoginScreen({ onLogin, alumnos }) {
         const emailNormalizado = activarEmail.trim().toLowerCase();
         try {
             // 1. Verificar que el email esté en alumnos_autorizados (colección pública de solo lectura)
-            const autorizadoSnap = await db.collection('alumnos_autorizados').where('email', '==', emailNormalizado).get();
-            if (autorizadoSnap.empty) {
-                setError('❌ Este email no está autorizado. Contactá a Marina Pilates para que te registre.');
-                setCargando(false);
-                return;
-            }
             // 2. Crear usuario temporal en Firebase Auth con contraseña random
             const passwordTemporal = crypto.randomUUID() + 'Aa1!';
             let userCredential;
@@ -704,6 +877,12 @@ function LoginScreen({ onLogin, alumnos }) {
                     return;
                 }
                 throw createError;
+            }
+            if (!(await db.collection('alumnos_autorizados').doc(emailNormalizado).get().catch(() => ({}))).exists) {
+                await userCredential.user.delete();
+                setError('❌ Este email no está autorizado. Contactá a Marina Pilates.');
+                setCargando(false);
+                return;
             }
             // 3. Enviar email de reseteo de contraseña
             await firebase.auth().sendPasswordResetEmail(emailNormalizado);
@@ -827,11 +1006,11 @@ function AdminDashboard({ alumnos, setAlumnos, horarios, setHorarios, precios, s
                 await FirebaseService.guardarPrecios(datos);
             }
             // Los listeners en tiempo real se encargan de actualizar automáticamente
-            alert('✅ Cambios guardados en Firebase');
+            popup('✅ Cambios guardados en Firebase');
         }
         catch (error) {
             console.error('Error al guardar:', error);
-            alert('❌ Error al guardar. Verifica la consola.');
+            popup('❌ Error al guardar. Verifica la consola.');
         }
         finally {
             setGuardando(false);
@@ -977,6 +1156,7 @@ function AdminDashboard({ alumnos, setAlumnos, horarios, setHorarios, precios, s
                 React.createElement("span", { className: "tab-icon" }, "\u23F1"),
                 " ",
                 React.createElement("span", null, "Horarios")),
+            React.createElement("button", { className: `tab ${tabActiva === 'pagos' ? 'active' : ''}`, onClick: () => setTabActiva('pagos') }, "Pagos"),
             React.createElement("button", { className: `tab ${tabActiva === 'precios' ? 'active' : ''}`, onClick: () => setTabActiva('precios') },
                 React.createElement("span", { className: "tab-icon" }, "\u25C7"),
                 " ",
@@ -988,9 +1168,12 @@ function AdminDashboard({ alumnos, setAlumnos, horarios, setHorarios, precios, s
         React.createElement("div", { className: "content" },
             tabActiva === 'calendario' && React.createElement(CalendarioAdminTab, { alumnos: alumnos, cancelacionesAlumno: cancelacionesAlumno, horarios: horarios, recuperos: recuperos }),
             tabActiva === 'cancelaciones' && React.createElement(SolicitudesTab, { solicitudes: solicitudes, alumnos: alumnos, recargarDatos: recargarDatos }),
-            tabActiva === 'alumnos' && React.createElement(AlumnosTab, { alumnos: alumnos, precios: precios, horarios: horarios, guardarCambios: guardarCambios, recargarDatos: recargarDatos }),
-            tabActiva === 'horarios' && React.createElement(HorariosTab, { horarios: horarios, alumnos: alumnos, guardarCambios: guardarCambios }),
-            tabActiva === 'precios' && React.createElement(PreciosTab, { precios: precios, guardarCambios: guardarCambios }),
+            tabActiva === 'alumnos' && React.createElement(AlumnosTab, { alumnos: alumnos, precios: { '5x_semana': 0, ...precios }, horarios: horarios, guardarCambios: guardarCambios, recargarDatos: recargarDatos }),
+            tabActiva === 'horarios' && React.createElement("div", null,
+                React.createElement(HorariosTab, { horarios: horarios, alumnos: alumnos, guardarCambios: guardarCambios }),
+                React.createElement(FeriadosAdmin, null)),
+            tabActiva === 'pagos' && React.createElement(PagosTab, { alumnos: alumnos }),
+            tabActiva === 'precios' && React.createElement(PreciosTab, { precios: { '5x_semana': 0, ...precios }, guardarCambios: guardarCambios }),
             tabActiva === 'resumen' && React.createElement(ResumenTab, { alumnos: alumnos, cancelaciones: cancelaciones })),
         React.createElement("div", { className: "footer" },
             React.createElement("button", { onClick: onLogout, className: "btn btn-secondary" }, "Cerrar Sesi\u00F3n"))));
@@ -1141,7 +1324,7 @@ function ResumenTab({ alumnos, cancelaciones }) {
                 React.createElement("div", { className: "stat-number" }, recuperacionesPendientes),
                 React.createElement("div", { className: "stat-label" }, "Cancelaciones Pendientes"))),
         React.createElement("h3", { style: { marginTop: '40px', marginBottom: '20px' } }, "Distribuci\u00F3n por Plan (Click para ver detalle)"),
-        React.createElement("div", { className: "grid" }, ['1x_semana', '2x_semana', '3x_semana', '4x_semana'].map(plan => {
+        React.createElement("div", { className: "grid" }, ['1x_semana', '2x_semana', '3x_semana', '4x_semana', '5x_semana'].map(plan => {
             const cantidad = alumnos.filter(a => a.abono === plan).length;
             return (React.createElement("div", { key: plan, className: "card clickable", onClick: () => setModalPlan(plan) },
                 React.createElement("h3", null, plan.replace('_', ' ').toUpperCase()),
@@ -1187,37 +1370,19 @@ function AlumnosTab({ alumnos, precios, horarios, guardarCambios, recargarDatos 
         return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
     })();
     const pagaEstesMes = (alumno) => alumno.pagoMes === mesActual;
-    const handleTogglePago = async (alumno) => {
-        const yaPago = pagaEstesMes(alumno);
-        if (yaPago) {
-            // Desmarcar — confirmar por si fue error
-            if (!window.confirm(`¿Desmarcar el pago de ${alumno.nombre} ${alumno.apellido}?\n\nQuedará como "sin pago registrado" para ${mesActual}.`))
-                return;
-        }
-        setRegistrandoPago(alumno.id);
-        try {
-            const alumnoActualizado = { ...alumno, pagoMes: yaPago ? null : mesActual };
-            await db.collection('alumnos').doc(alumno.id).update({ pagoMes: yaPago ? null : mesActual });
-        }
-        catch (e) {
-            console.error(e);
-            alert('❌ Error al registrar pago. Revisá la consola.');
-        }
-        finally {
-            setRegistrandoPago(null);
-        }
-    };
+    const [pagando, setPagando] = useState(null);
+    const handleTogglePago = (alumno) => setPagando(alumno.id);
     const handleResetear = async (alumno) => {
-        if (!window.confirm(`¿Resetear el historial de ${alumno.nombre} ${alumno.apellido}?\n\nEsto borrará todas sus cancelaciones, recuperos y solicitudes pendientes, y pondrá sus contadores en cero.`))
+        if (!await preguntar(`¿Resetear el historial de ${alumno.nombre} ${alumno.apellido}?\n\nEsto borrará todas sus cancelaciones, recuperos y solicitudes pendientes, y pondrá sus contadores en cero.`))
             return;
         setReseteando(alumno.id);
         try {
             await FirebaseService.resetearAlumno(alumno.id);
-            alert(`✅ Historial de ${alumno.nombre} reseteado`);
+            popup(`✅ Historial de ${alumno.nombre} reseteado`);
         }
         catch (e) {
             console.error(e);
-            alert('❌ Error al resetear. Revisá la consola.');
+            popup('❌ Error al resetear. Revisá la consola.');
         }
         finally {
             setReseteando(null);
@@ -1238,10 +1403,10 @@ function AlumnosTab({ alumnos, precios, horarios, guardarCambios, recargarDatos 
         alignItems: 'center',
         gap: '6px',
         padding: '9px 14px',
-        border: `2px solid ${pagado ? '#28a745' : '#dee2e6'}`,
+        border: `2px solid ${pagado ? '#28a745' : VENCIDO ? '#c4321f' : '#dee2e6'}`,
         borderRadius: '8px',
-        background: pagado ? '#d4edda' : 'white',
-        color: pagado ? '#155724' : '#6c757d',
+        background: pagado ? '#d4edda' : VENCIDO ? '#fdecea' : 'white',
+        color: pagado ? '#155724' : VENCIDO ? '#c4321f' : '#6c757d',
         fontWeight: 600,
         fontSize: '0.85rem',
         cursor: cargando ? 'wait' : 'pointer',
@@ -1278,14 +1443,16 @@ function AlumnosTab({ alumnos, precios, horarios, guardarCambios, recargarDatos 
                 React.createElement("option", { value: "1x_semana" }, "1x Semana"),
                 React.createElement("option", { value: "2x_semana" }, "2x Semana"),
                 React.createElement("option", { value: "3x_semana" }, "3x Semana"),
-                React.createElement("option", { value: "4x_semana" }, "4x Semana")),
+                React.createElement("option", { value: "4x_semana" }, "4x Semana"),
+                React.createElement("option", { value: "5x_semana" }, "5x Semana")),
             React.createElement("div", { style: { display: 'flex', border: '2px solid #e9ecef', borderRadius: '8px', overflow: 'hidden' } },
                 React.createElement("button", { onClick: () => setVistaLista(false), style: { padding: '10px 16px', border: 'none', cursor: 'pointer', background: !vistaLista ? '#823CC6' : 'white', color: !vistaLista ? 'white' : '#6c757d', fontWeight: 600, fontSize: '1rem' }, title: "Vista tarjetas" }, "\u229E"),
                 React.createElement("button", { onClick: () => setVistaLista(true), style: { padding: '10px 16px', border: 'none', cursor: 'pointer', background: vistaLista ? '#823CC6' : 'white', color: vistaLista ? 'white' : '#6c757d', fontWeight: 600, fontSize: '1rem' }, title: "Vista lista" }, "\u2630"))),
+        pagando && alumnos.some(a => a.id === pagando) && React.createElement(PagoModal, { alumno: alumnos.find(a => a.id === pagando), precios: { '5x_semana': 0, ...precios }, onClose: () => setPagando(null) }),
         !vistaLista && (React.createElement("div", { className: "grid" }, alumnosFiltrados.map(alumno => {
             const pagado = pagaEstesMes(alumno);
             const cargandoPago = registrandoPago === alumno.id;
-            return (React.createElement("div", { key: alumno.id, className: "card", style: { borderColor: pagado ? '#28a745' : undefined } },
+            return (React.createElement("div", { key: alumno.id, className: "card", style: { borderColor: pagado ? '#28a745' : VENCIDO ? '#c4321f' : undefined } },
                 React.createElement("div", { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' } },
                     React.createElement("h3", { style: { margin: 0 } },
                         alumno.nombre,
@@ -1311,7 +1478,7 @@ function AlumnosTab({ alumnos, precios, horarios, guardarCambios, recargarDatos 
                         " a recuperar"))),
                 React.createElement("div", { style: { marginTop: '10px', fontSize: '0.8rem', color: '#6c757d' } }, (alumno.horariosAsignados || []).map(h => (React.createElement("span", { key: h, style: { display: 'inline-block', background: '#e9ecef', borderRadius: '4px', padding: '2px 6px', margin: '2px', fontSize: '0.75rem' } }, h.replace('-', ' '))))),
                 React.createElement("button", { className: "btn btn-primary", style: { width: '100%', marginTop: '12px' }, onClick: () => setAlumnoEditando(alumno) }, "\u270E Editar"),
-                React.createElement("button", { onClick: () => handleTogglePago(alumno), disabled: cargandoPago, style: estiloBotonPago(pagado, cargandoPago) }, cargandoPago ? '⏳ Guardando...' : pagado ? '✅ Pago registrado' : '💳 Registrar pago')));
+                React.createElement("button", { onClick: () => handleTogglePago(alumno), disabled: cargandoPago, style: estiloBotonPago(pagado, cargandoPago) }, cargandoPago ? '⏳ Guardando...' : pagado ? '✅ Pagado · Ver ficha' : VENCIDO ? 'PENDIENTE · Registrar pago' : 'Por pagar · Registrar pago')));
         }))),
         vistaLista && (React.createElement("div", { style: { overflowX: 'auto' } },
             React.createElement("table", null,
@@ -1353,15 +1520,15 @@ function AlumnosTab({ alumnos, precios, horarios, guardarCambios, recargarDatos 
                         React.createElement("td", null,
                             React.createElement("button", { onClick: () => handleTogglePago(alumno), disabled: cargandoPago, title: pagado ? `Pago registrado (${alumno.pagoMes}) — click para desmarcar` : 'Registrar pago de este mes', style: {
                                     padding: '5px 12px',
-                                    border: `2px solid ${pagado ? '#28a745' : '#dee2e6'}`,
+                                    border: `2px solid ${pagado ? '#28a745' : VENCIDO ? '#c4321f' : '#dee2e6'}`,
                                     borderRadius: '8px',
-                                    background: pagado ? '#d4edda' : 'white',
-                                    color: pagado ? '#155724' : '#6c757d',
+                                    background: pagado ? '#d4edda' : VENCIDO ? '#fdecea' : 'white',
+                                    color: pagado ? '#155724' : VENCIDO ? '#c4321f' : '#6c757d',
                                     fontWeight: 600,
                                     fontSize: '0.8rem',
                                     cursor: cargandoPago ? 'wait' : 'pointer',
                                     whiteSpace: 'nowrap',
-                                } }, cargandoPago ? '⏳' : pagado ? '✅ Pagó' : '💳 Registrar')),
+                                } }, cargandoPago ? '⏳' : pagado ? '✅ Pagó' : VENCIDO ? 'PENDIENTE' : 'Por pagar')),
                         React.createElement("td", null,
                             React.createElement("button", { className: "btn btn-primary", style: { padding: '6px 14px', fontSize: '0.85rem' }, onClick: () => setAlumnoEditando(alumno) }, "\u270E Editar"))));
                 }))))),
@@ -1369,12 +1536,12 @@ function AlumnosTab({ alumnos, precios, horarios, guardarCambios, recargarDatos 
         alumnoEditando && (React.createElement(FormularioAlumno, { alumno: alumnoEditando, horarios: horarios, alumnos: alumnos, onClose: () => setAlumnoEditando(null), onSave: async (alumnoActualizado) => {
                 await guardarCambios('alumno', alumnoActualizado);
                 setAlumnoEditando(null);
-            }, precios: precios })),
+            }, precios: { '5x_semana': 0, ...precios } })),
         mostrarNuevo && (React.createElement(FormularioAlumno, { alumno: null, horarios: horarios, alumnos: alumnos, onClose: () => setMostrarNuevo(false), onSave: async (nuevoAlumno) => {
                 const maxId = Math.max(...alumnos.map(a => parseInt(a.id)), 0) + 1;
                 await guardarCambios('alumno', { ...nuevoAlumno, id: maxId.toString() });
                 setMostrarNuevo(false);
-            }, precios: precios }))));
+            }, precios: { '5x_semana': 0, ...precios } }))));
 }
 function FormularioAlumno({ alumno, onClose, onSave, precios, horarios, alumnos }) {
     const [datos, setDatos] = useState(alumno || {
@@ -1392,7 +1559,7 @@ function FormularioAlumno({ alumno, onClose, onSave, precios, horarios, alumnos 
         '1x_semana': 4,
         '2x_semana': 8,
         '3x_semana': 12,
-        '4x_semana': 16
+        '4x_semana': 16, '5x_semana': 20
     };
     const handlePlanChange = (plan) => {
         setDatos({ ...datos, abono: plan, clasesTotales: clasesMap[plan] });
@@ -1412,21 +1579,21 @@ function FormularioAlumno({ alumno, onClose, onSave, precios, horarios, alumnos 
         onSave(datos);
     };
     const handleEliminar = async () => {
-        if (!window.confirm(`⚠️ ¿ELIMINAR a ${datos.nombre} ${datos.apellido}?\n\nEsto borrará permanentemente al alumno, sus horarios se liberarán y no se podrá recuperar la información.\n\nEscribí "ELIMINAR" para confirmar.`))
+        if (!await preguntar(`⚠️ ¿ELIMINAR a ${datos.nombre} ${datos.apellido}?\n\nEsto borrará permanentemente al alumno, sus horarios se liberarán y no se podrá recuperar la información.\n\nEscribí "ELIMINAR" para confirmar.`))
             return;
-        const respuesta = prompt('Escribe "ELIMINAR" para confirmar:');
+        const respuesta = await preguntar('Escribe "ELIMINAR" para confirmar:', true);
         if (respuesta !== 'ELIMINAR') {
-            alert('❌ Cancelado. No se eliminó nada.');
+            popup('❌ Cancelado. No se eliminó nada.');
             return;
         }
         try {
             await FirebaseService.eliminarAlumno(datos.id);
-            alert(`✅ ${datos.nombre} ${datos.apellido} ha sido eliminado permanentemente.`);
+            popup(`✅ ${datos.nombre} ${datos.apellido} ha sido eliminado permanentemente.`);
             onClose();
         }
         catch (error) {
             console.error('Error al eliminar:', error);
-            alert('❌ Error al eliminar. Verifica la consola.');
+            popup('❌ Error al eliminar. Verifica la consola.');
         }
     };
     const diasOrden = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -1459,13 +1626,13 @@ function FormularioAlumno({ alumno, onClose, onSave, precios, horarios, alumnos 
                             precios['3x_semana']?.toLocaleString()),
                         React.createElement("option", { value: "4x_semana" },
                             "4x Semana \u2014 $",
-                            precios['4x_semana']?.toLocaleString()))),
+                            precios['4x_semana']?.toLocaleString()),
+                        React.createElement("option", { value: "5x_semana" },
+                            "5x Semana \u2014 ",
+                            precios['5x_semana']?.toLocaleString()))),
                 React.createElement("div", { className: "form-group" },
                     React.createElement("label", null, "Clases usadas este mes"),
-                    React.createElement("input", { type: "number", min: "0", value: datos.clasesUsadas, onChange: (e) => setDatos({ ...datos, clasesUsadas: parseInt(e.target.value) || 0 }) })),
-                React.createElement("div", { className: "form-group" },
-                    React.createElement("label", null, "Clases a recuperar"),
-                    React.createElement("input", { type: "number", min: "0", value: datos.clasesPendientes || 0, onChange: (e) => setDatos({ ...datos, clasesPendientes: parseInt(e.target.value) || 0 }) }))),
+                    React.createElement("input", { type: "number", min: "0", value: datos.clasesUsadas, onChange: (e) => setDatos({ ...datos, clasesUsadas: parseInt(e.target.value) || 0 }) }))),
             React.createElement("div", { className: "form-group" },
                 React.createElement("label", { style: { marginBottom: '10px', display: 'block' } },
                     "D\u00EDas y horarios asignados",
@@ -1521,8 +1688,8 @@ function HorariosTab({ horarios, alumnos, guardarCambios }) {
             setHorariosTemp(nuevosHorarios);
         }
     };
-    const eliminarHorario = (dia, hora) => {
-        if (window.confirm(`¿Eliminar el horario ${dia} ${hora}?`)) {
+    const eliminarHorario = async (dia, hora) => {
+        if (await preguntar(`¿Eliminar el horario ${dia} ${hora}?`)) {
             const nuevosHorarios = { ...horariosTemp };
             nuevosHorarios[dia] = nuevosHorarios[dia].filter(h => h !== hora);
             setHorariosTemp(nuevosHorarios);
@@ -1612,7 +1779,7 @@ function SolicitudesTab({ solicitudes, alumnos, recargarDatos }) {
             // 1. Encontrar el alumno
             const alumno = alumnos.find(a => a.id === solicitud.alumnoId);
             if (!alumno) {
-                alert('Error: Alumno no encontrado');
+                popup('Error: Alumno no encontrado');
                 return;
             }
             // 2. Guardar el recupero como clase puntual (NO modifica horariosAsignados)
@@ -1641,20 +1808,20 @@ function SolicitudesTab({ solicitudes, alumnos, recargarDatos }) {
             // 5. Eliminar la solicitud
             await FirebaseService.eliminarSolicitud(solicitud.id);
             // Los listeners se encargan de actualizar automáticamente
-            alert(`✅ Recupero aprobado! ${solicitud.alumnoNombre} tiene clase el ${solicitud.dia} ${solicitud.fecha} a las ${solicitud.hora}`);
+            popup(`✅ Recupero aprobado! ${solicitud.alumnoNombre} tiene clase el ${solicitud.dia} ${solicitud.fecha} a las ${solicitud.hora}`);
         }
         catch (error) {
             console.error('Error al aprobar solicitud:', error);
-            alert('❌ Error al aprobar solicitud');
+            popup('❌ Error al aprobar solicitud');
         }
     };
     const handleRechazar = async (solicitudId) => {
-        if (window.confirm('¿Rechazar esta solicitud?')) {
+        if (await preguntar('¿Rechazar esta solicitud?')) {
             try {
                 // 1. Obtener la solicitud para saber de quién es
                 const solicitud = solicitudes.find(s => s.id === solicitudId);
                 if (!solicitud) {
-                    alert('❌ No se encontró la solicitud');
+                    popup('❌ No se encontró la solicitud');
                     return;
                 }
                 // 2. Marcar solicitud como rechazada (no eliminarla)
@@ -1665,11 +1832,11 @@ function SolicitudesTab({ solicitudes, alumnos, recargarDatos }) {
                     estado: 'rechazada'
                 };
                 await FirebaseService.guardarSolicitud(solicitudActualizada);
-                alert(`✅ Solicitud rechazada para ${solicitud.alumnoNombre}`);
+                popup(`✅ Solicitud rechazada para ${solicitud.alumnoNombre}`);
             }
             catch (error) {
                 console.error('Error al rechazar solicitud:', error);
-                alert('❌ Error al rechazar solicitud');
+                popup('❌ Error al rechazar solicitud');
             }
         }
     };
@@ -1897,11 +2064,11 @@ function AlumnoDashboard({ alumno, alumnos, horarios, precios, cancelaciones, se
             };
             await FirebaseService.guardarSolicitud(nuevaSolicitud);
             // Los listeners se encargan de actualizar automáticamente
-            alert('✅ Solicitud enviada! La profesora te confirmará pronto.');
+            popup('✅ Solicitud enviada! La profesora te confirmará pronto.');
         }
         catch (error) {
             console.error('Error al solicitar cupo:', error);
-            alert('❌ Error al enviar solicitud');
+            popup('❌ Error al enviar solicitud');
         }
     };
     // Verificar si ya solicitó este cupo
@@ -1959,13 +2126,13 @@ function AlumnoDashboard({ alumno, alumnos, horarios, precios, cancelaciones, se
             const fechaClase = new Date(parseInt(año), parseInt(mes) - 1, parseInt(día), horaNum, minNum, 0);
             const ahora = new Date();
             if (fechaClase < ahora) {
-                alert('❌ No podés cancelar una clase que ya pasó');
+                popup('❌ No podés cancelar una clase que ya pasó');
                 return;
             }
             // Calcular si quedan más de 3 horas
             const horasRestantes = (fechaClase - ahora) / (1000 * 60 * 60);
             const puedeRecuperar = horasRestantes >= 3;
-            if (!window.confirm(`¿Confirmar cancelación de ${horario}?`)) {
+            if (!await preguntar(`¿Confirmar cancelación de ${horario}?`)) {
                 return;
             }
             // Guardar cancelación específica (fecha + alumno + horario)
@@ -1984,17 +2151,12 @@ function AlumnoDashboard({ alumno, alumnos, horarios, precios, cancelaciones, se
             // Agregar a cancelacionesAlumno local
             setCancelacionesAlumno([...cancelacionesAlumno, nuevaCancelacionAlumno]);
             // Incrementar clasesPendientes solo si puede recuperar
-            let alumnoActualizado = { ...alumno };
-            if (puedeRecuperar) {
-                alumnoActualizado.clasesPendientes = alumno.clasesPendientes + 1;
-            }
-            await FirebaseService.guardarAlumno(alumnoActualizado);
             // Los listeners se encargan de actualizar automáticamente
-            alert('✅ Clase cancelada.');
+            popup('✅ Clase cancelada.');
         }
         catch (error) {
             console.error('❌ ERROR en handleCancelar:', error);
-            alert('❌ Error al cancelar clase: ' + error.message);
+            popup('❌ Error al cancelar clase: ' + error.message);
         }
     };
     return (React.createElement("div", { className: "container" },
@@ -2071,6 +2233,8 @@ function TabRecuperar({ alumno, alumnos, horarios, cancelacionesAlumno, recupero
             // Saltar feriados
             if (FERIADOS_FIJOS.includes(fechaStr))
                 continue;
+            if (!fechaStr.startsWith(mesHoy()))
+                continue;
             const diaSemana = diasSemana[fecha.getDay()];
             const horariosDelDia = horarios[diaSemana] || [];
             for (const hora of horariosDelDia) {
@@ -2112,36 +2276,54 @@ function TabRecuperar({ alumno, alumnos, horarios, cancelacionesAlumno, recupero
             React.createElement("h2", { style: { marginBottom: '20px' } }, "Recuperar Clases"),
             React.createElement("div", { className: "alert alert-success" }, "\u2705 No ten\u00E9s clases pendientes de recuperar")));
     }
+    const enviadas = (solicitudes || []).filter(s => s.alumnoId === alumno.id && s.estado === 'pendiente' && s.fecha >= fechaLocal(new Date())).length;
+    const total = alumno.clasesPendientes;
+    const restantes = Math.max(0, total - enviadas);
+    const porDia = slots.reduce((acc, s) => ({ ...acc, [s.fecha]: [...(acc[s.fecha] || []), s] }), {});
+    const nombreDia = (fecha) => {
+        const f = new Date(fecha + 'T00:00:00');
+        const dia = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][f.getDay()];
+        const mes = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'][f.getMonth()];
+        return `${dia} ${f.getDate()} de ${mes}`;
+    };
+    const pedir = async (slot) => {
+        if (await preguntar(`¿Solicitar el ${nombreDia(slot.fecha)} a las ${slot.hora}?`))
+            onSolicitarCupo(slot);
+    };
     return (React.createElement("div", null,
-        React.createElement("h2", { style: { marginBottom: '10px' } }, "Recuperar Clases"),
-        solicitudesRechazadas.length > 0 && (React.createElement("div", { className: "alert alert-warning", style: { marginBottom: '20px' } },
+        solicitudesRechazadas.length > 0 && (React.createElement("div", { className: "alert alert-danger" },
             React.createElement("strong", null, "No pudimos asignarte ese horario"),
-            solicitudesRechazadas.map(s => (React.createElement("div", { key: s.id, style: { marginTop: '6px' } },
-                formatearFecha(s.fecha),
+            solicitudesRechazadas.map(s => React.createElement("div", { key: s.id },
+                nombreDia(s.fecha),
                 " a las ",
-                s.hora))))),
-        React.createElement("div", { className: "alert alert-warning", style: { marginBottom: '20px' } },
-            "Ten\u00E9s ",
-            React.createElement("strong", null, alumno.clasesPendientes),
-            " clase(s) para recuperar. Eleg\u00ED un horario disponible:"),
-        React.createElement("div", { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', padding: '12px 16px', background: '#f8f9fa', borderRadius: '8px' } },
-            React.createElement("span", { style: { color: '#6c757d', fontSize: '0.9rem' } },
-                "Mostrando pr\u00F3ximos ",
-                semanas * 7,
-                " d\u00EDas"),
-            React.createElement("div", { style: { display: 'flex', gap: '8px' } },
-                React.createElement("button", { className: "btn btn-secondary", style: { padding: '6px 14px', fontSize: '0.85rem' }, onClick: () => setSemanas(Math.max(1, semanas - 1)), disabled: semanas <= 1 }, "\u2212 Menos"),
-                React.createElement("button", { className: "btn btn-secondary", style: { padding: '6px 14px', fontSize: '0.85rem' }, onClick: () => setSemanas(semanas + 1) }, "+ M\u00E1s semanas"))),
-        slots.length === 0 ? (React.createElement("div", { className: "alert alert-info" },
-            "No hay lugares disponibles en los pr\u00F3ximos ",
+                s.hora)))),
+        React.createElement("div", { className: "aviso" },
+            React.createElement("div", null,
+                React.createElement("strong", null,
+                    total === 1 ? '1 clase disponible' : `${total} clases disponibles`,
+                    " para recuperar"),
+                React.createElement("small", null, restantes ? `Podés enviar hasta ${restantes} solicitud${restantes > 1 ? 'es' : ''} más.` : 'Esperá la confirmación de la profesora.')),
+            React.createElement("span", null,
+                enviadas,
+                " enviada",
+                enviadas !== 1 && 's',
+                " \u00B7 ",
+                restantes,
+                " restante",
+                restantes !== 1 && 's')),
+        slots.length === 0 && React.createElement("div", { className: "alert alert-info" },
+            "No hay lugares en los pr\u00F3ximos ",
             semanas * 7,
-            " d\u00EDas. Prob\u00E1 expandir el per\u00EDodo o consult\u00E1 con la profesora.")) : (React.createElement("div", { className: "grid" }, slots.map(slot => (React.createElement("div", { key: `${slot.fecha}-${slot.hora}`, className: "card", style: { borderColor: slot.yaSolicito ? '#ffc107' : '#e9ecef' } },
-            React.createElement("div", { style: { fontSize: '1.1rem', fontWeight: 'bold', color: '#823CC6', textAlign: 'center', marginBottom: '6px' } }, formatearFecha(slot.fecha)),
-            React.createElement("div", { style: { fontSize: '2rem', fontWeight: 'bold', color: '#823CC6', textAlign: 'center', margin: '8px 0' } }, slot.hora),
-            slot.yaSolicito ? (React.createElement("div", { className: "alert alert-warning", style: { textAlign: 'center', margin: 0, padding: '8px' } },
-                "\u23F3 Solicitud enviada",
-                React.createElement("br", null),
-                React.createElement("small", null, "Esperando confirmaci\u00F3n"))) : (React.createElement("button", { className: "btn btn-success", style: { width: '100%' }, onClick: () => onSolicitarCupo(slot) }, "Solicitar este lugar")))))))));
+            " d\u00EDas."),
+        Object.entries(porDia).map(([fecha, lista]) => (React.createElement("div", { key: fecha, className: "card dia" },
+            React.createElement("h3", null, nombreDia(fecha)),
+            lista.map(slot => (React.createElement("button", { key: slot.hora, className: "turno", disabled: slot.yaSolicito || !restantes, onClick: () => pedir(slot) },
+                slot.hora,
+                " \u00B7 ",
+                React.createElement("b", { className: slot.yaSolicito ? 'espera' : '' }, slot.yaSolicito ? 'Solicitado' : 'Disponible'))))))),
+        React.createElement("div", { className: "mas" },
+            React.createElement("button", { className: "btn btn-secondary", onClick: () => setSemanas(semanas - 1), disabled: semanas <= 1 }, "Ver menos"),
+            React.createElement("button", { className: "btn btn-secondary", onClick: () => setSemanas(semanas + 1) }, "Ver m\u00E1s semanas"))));
 }
 function Modal({ children, onClose }) {
     return (React.createElement("div", { className: "modal", onClick: onClose },
