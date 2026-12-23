@@ -123,6 +123,17 @@ dialog.popup{margin:auto;width:min(400px,calc(100% - 32px));border:0;border-radi
 dialog.popup input{width:100%;margin-top:12px;padding:10px;font-size:1rem}
 dialog.popup div{margin-top:18px}
 dialog::backdrop,.modal{background:rgba(33,23,44,.45);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+.navegacion{display:flex;flex-wrap:wrap;margin:0 -4px 10px}
+.semana{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(145px,1fr);gap:10px;overflow-x:auto;padding-bottom:6px}
+.semana.dia{grid-auto-columns:100%}
+.columna{border:1px solid var(--border);border-radius:16px;padding:8px}
+.cabeza,.turno-admin{background:var(--surface);border:1px solid var(--border);border-radius:12px;margin-bottom:8px;padding:8px}
+.cabeza{text-align:center}.cabeza small{display:block;text-transform:uppercase;color:var(--ink3);font-weight:600}
+.hoy .cabeza{border-color:var(--accent);color:var(--accent)}
+.cupo{display:flex;justify-content:space-between;align-items:center;font-size:.85rem}
+.nombre{font-size:.8rem;padding:3px 6px;border-radius:6px;margin-top:3px}
+.nombre.baja{background:var(--danger-light);color:var(--danger);text-decoration:line-through}
+.nombre.recupera{background:var(--success-light);color:var(--success);font-weight:600}
 </style>
 </head>
 <body>
@@ -1179,6 +1190,8 @@ function AdminDashboard({ alumnos, setAlumnos, horarios, setHorarios, precios, s
             React.createElement("button", { onClick: onLogout, className: "btn btn-secondary" }, "Cerrar Sesi\u00F3n"))));
 }
 function CalendarioAdminTab({ alumnos, cancelacionesAlumno, horarios, recuperos }) {
+    const [modo, setModo] = useState('semana');
+    const [diaSel, setDiaSel] = useState((new Date().getDay() + 6) % 7);
     const [semanaSeleccionada, setSemanaSeleccionada] = useState(new Date());
     const obtenerNombreCorto = (alumno) => {
         if (!alumno)
@@ -1228,78 +1241,52 @@ function CalendarioAdminTab({ alumnos, cancelacionesAlumno, horarios, recuperos 
             .flatMap(a => (a.horariosAsignados || []).filter(h => h.split('-')[0] === diaSemana).map(h => h.split('-')[1]));
         return [...new Set([...horariosActivos, ...horariosConAlumnos])].sort();
     };
-    const diasSemana = obtenerDiasDeSemanConClases();
-    const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-    const diasSemanaAbrev = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-    // Obtener todos los horarios con clases en la semana (incluyendo recuperos)
-    const horariosEnSemana = [...new Set([
-            ...diasSemana.flatMap(fecha => obtenerHorariosConClasesEnFecha(fecha)),
-            ...(recuperos || [])
-                .filter(r => r.estado === 'aprobado' && diasSemana.some(f => fechaLocal(f) === r.fecha))
-                .map(r => r.hora)
+    const semana = obtenerDiasDeSemanConClases();
+    const abrev = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    const horasDe = (f) => FERIADOS_FIJOS.includes(fechaLocal(f)) ? [] : [...new Set([
+            ...obtenerHorariosConClasesEnFecha(f),
+            ...(recuperos || []).filter(r => r.fecha === fechaLocal(f) && r.estado === 'aprobado').map(r => r.hora)
         ])].sort();
-    if (horariosEnSemana.length === 0) {
-        return (React.createElement("div", null,
-            React.createElement("h2", { style: { marginBottom: '20px' } },
-                "Calendario - Semana de ",
-                diasSemana[0].getDate(),
-                " al ",
-                diasSemana[6].getDate(),
-                " de ",
-                meses[semanaSeleccionada.getMonth()]),
-            React.createElement("div", { style: { display: 'flex', justifyContent: 'space-between', marginBottom: '20px' } },
-                React.createElement("button", { className: "btn btn-secondary", onClick: () => setSemanaSeleccionada(new Date(semanaSeleccionada.getTime() - 7 * 24 * 60 * 60 * 1000)) }, "\u2190 Semana Anterior"),
-                React.createElement("button", { className: "btn btn-secondary", onClick: () => setSemanaSeleccionada(new Date()) }, "Hoy"),
-                React.createElement("button", { className: "btn btn-secondary", onClick: () => setSemanaSeleccionada(new Date(semanaSeleccionada.getTime() + 7 * 24 * 60 * 60 * 1000)) }, "Semana Siguiente \u2192")),
-            React.createElement("div", { className: "alert alert-info" }, "No hay clases programadas esta semana.")));
-    }
+    // Fin de semana solo si tiene clases
+    const visibles = semana.filter((f, i) => i < 5 || horasDe(f).length);
+    const elegido = visibles[diaSel] || visibles[0];
+    const mover = (dias) => { const f = new Date(semanaSeleccionada); f.setDate(f.getDate() + dias); setSemanaSeleccionada(f); };
+    const columna = (f) => (React.createElement("div", { key: fechaLocal(f), className: `columna ${fechaLocal(f) === fechaLocal(new Date()) ? 'hoy' : ''}` },
+        React.createElement("div", { className: "cabeza" },
+            React.createElement("small", null, abrev[f.getDay()]),
+            React.createElement("b", null, f.getDate())),
+        FERIADOS_FIJOS.includes(fechaLocal(f)) && React.createElement("div", { className: "alert alert-warning" }, "Feriado"),
+        horasDe(f).map(hora => {
+            const presentes = obtenerAlumnosEnHorario(f, hora);
+            const canceladas = obtenerCancelacionesEnHorario(f, hora);
+            return (React.createElement("div", { key: hora, className: "turno-admin" },
+                React.createElement("div", { className: "cupo" },
+                    React.createElement("b", null, hora),
+                    React.createElement("span", { className: `badge ${presentes.length >= 5 ? 'badge-warning' : 'badge-info'}` },
+                        presentes.length,
+                        "/5")),
+                canceladas.map((c, i) => React.createElement("div", { key: 'c' + i, className: "nombre baja" }, obtenerNombreCorto(alumnos.find(x => x.id === c.alumnoId)) || c.alumnoNombre)),
+                presentes.map((x, i) => React.createElement("div", { key: x.id + '-' + i, className: `nombre ${x.esRecupero ? 'recupera' : ''}` }, obtenerNombreCorto(x)))));
+        })));
     return (React.createElement("div", null,
-        React.createElement("h2", { style: { marginBottom: '20px' } },
-            "Calendario - Semana de ",
-            diasSemana[0].getDate(),
-            " al ",
-            diasSemana[6].getDate(),
-            " de ",
-            meses[semanaSeleccionada.getMonth()]),
-        React.createElement("div", { style: { display: 'flex', justifyContent: 'space-between', marginBottom: '20px' } },
-            React.createElement("button", { className: "btn btn-secondary", onClick: () => setSemanaSeleccionada(new Date(semanaSeleccionada.getTime() - 7 * 24 * 60 * 60 * 1000)) }, "\u2190 Semana Anterior"),
+        React.createElement("div", { className: "titulo" },
+            React.createElement("div", null,
+                React.createElement("h2", null, "Calendario del estudio"),
+                React.createElement("p", null,
+                    "Semana del ",
+                    semana[0].toLocaleDateString('es-AR', { day: 'numeric', month: 'long' }),
+                    " al ",
+                    semana[6].toLocaleDateString('es-AR', { day: 'numeric', month: 'long' }))),
+            React.createElement("div", { className: "segmento" }, [['semana', 'Semana'], ['dia', 'Por día']].map(([id, t]) => React.createElement("button", { key: id, className: modo === id ? 'activo' : '', onClick: () => setModo(id) }, t)))),
+        React.createElement("div", { className: "navegacion" },
+            React.createElement("button", { className: "btn btn-secondary", onClick: () => mover(-7) }, "\u2190"),
             React.createElement("button", { className: "btn btn-secondary", onClick: () => setSemanaSeleccionada(new Date()) }, "Hoy"),
-            React.createElement("button", { className: "btn btn-secondary", onClick: () => setSemanaSeleccionada(new Date(semanaSeleccionada.getTime() + 7 * 24 * 60 * 60 * 1000)) }, "Semana Siguiente \u2192")),
-        React.createElement("div", { className: "table-responsive" },
-            React.createElement("table", { style: { width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' } },
-                React.createElement("thead", null,
-                    React.createElement("tr", { style: { background: '#823CC6', color: 'white' } },
-                        React.createElement("th", { style: { padding: '10px', border: '1px solid #dee2e6', textAlign: 'left' } }, "Hora"),
-                        diasSemana.map((fecha, i) => (React.createElement("th", { key: i, style: { padding: '10px', border: '1px solid #dee2e6', textAlign: 'center', minWidth: '120px' } },
-                            diasSemanaAbrev[fecha.getDay()],
-                            " ",
-                            fecha.getDate()))))),
-                React.createElement("tbody", null, horariosEnSemana.map(hora => (React.createElement("tr", { key: hora },
-                    React.createElement("td", { style: { padding: '10px', border: '1px solid #dee2e6', fontWeight: 'bold', background: '#f8f9fa' } }, hora),
-                    diasSemana.map((fecha, i) => {
-                        const diaSemana = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][fecha.getDay()];
-                        const tieneHorarioEnDia = (horarios[diaSemana] || []).includes(hora) ||
-                            alumnos.some(a => (a.horariosAsignados || []).includes(`${diaSemana}-${hora}`)) ||
-                            (recuperos || []).some(r => r.fecha === fechaLocal(fecha) && r.hora === hora && r.estado === 'aprobado');
-                        if (!tieneHorarioEnDia) {
-                            return React.createElement("td", { key: i, style: { padding: '10px', border: '1px solid #dee2e6', background: '#f5f5f5' } });
-                        }
-                        const alumnosHoy = obtenerAlumnosEnHorario(fecha, hora);
-                        const cancelacionesHoy = obtenerCancelacionesEnHorario(fecha, hora);
-                        const ocupados = alumnosHoy.length;
-                        const libres = 5 - ocupados;
-                        return (React.createElement("td", { key: i, style: { padding: '10px', border: '1px solid #dee2e6', verticalAlign: 'top', background: cancelacionesHoy.length > 0 ? '#f0f0f0' : 'white' } },
-                            React.createElement("div", { style: { fontSize: '0.75rem', fontWeight: 'bold', marginBottom: '5px', color: libres > 0 ? '#28a745' : '#dc3545' } },
-                                libres,
-                                " lugar",
-                                libres !== 1 ? 'es' : ''),
-                            React.createElement("div", { style: { marginBottom: '5px' } }, alumnosHoy.map((alumno, idx) => (React.createElement("div", { key: idx, style: { fontSize: '0.7rem', padding: '2px', background: alumno.esRecupero ? '#28a745' : '#823CC6', color: 'white', borderRadius: '3px', marginBottom: '2px' } },
-                                alumno.esRecupero ? '🔄 ' : '',
-                                obtenerNombreCorto(alumno))))),
-                            cancelacionesHoy.length > 0 && (React.createElement("div", null,
-                                React.createElement("div", { style: { fontSize: '0.7rem', fontWeight: 'bold', color: '#ff9800', marginBottom: '3px' } }, "Canceladas:"),
-                                cancelacionesHoy.map((c, idx) => (React.createElement("div", { key: idx, style: { fontSize: '0.7rem', padding: '2px', background: '#ccc', color: '#666', borderRadius: '3px', marginBottom: '2px', textDecoration: 'line-through' } }, c.alumnoNombre)))))));
-                    })))))))));
+            React.createElement("button", { className: "btn btn-secondary", onClick: () => mover(7) }, "\u2192"),
+            modo === 'dia' && visibles.map((f, i) => React.createElement("button", { key: i, className: `btn ${f === elegido ? 'btn-primary' : 'btn-secondary'}`, onClick: () => setDiaSel(i) },
+                abrev[f.getDay()],
+                " ",
+                f.getDate()))),
+        React.createElement("div", { className: `semana ${modo}` }, modo === 'semana' ? visibles.map(columna) : columna(elegido))));
 }
 function ResumenTab({ alumnos, cancelaciones }) {
     const [modalPlan, setModalPlan] = useState(null);
