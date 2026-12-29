@@ -743,10 +743,9 @@ function App() {
         });
         return () => unsubscribe();
     }, []);
-    // PASO 2: Cuando hay usuario autenticado, arrancar TODOS los listeners
+    // PASO 2: Cuando hay usuario autenticado, arrancar listeners según el rol
     useEffect(() => {
         if (!authUser) {
-            // Si no hay user, limpiar todo
             setAlumnos([]);
             setHorarios({});
             setPrecios({});
@@ -756,68 +755,71 @@ function App() {
             setRecuperos([]);
             return;
         }
-        console.log('📡 Usuario autenticado, iniciando listeners...');
+
+        const emailNorm = (authUser.email || '').trim().toLowerCase();
+        const esAdmin = emailNorm === 'marinapilatesestudio@gmail.com';
         const unsubscribers = [];
-        // Listener: Alumnos
-        unsubscribers.push(db.collection('alumnos').onSnapshot((snapshot) => {
-            const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            console.log('📬 Alumnos actualizados:', data.length);
-            setAlumnos(data);
-        }, (error) => {
-            console.error('Error en listener de alumnos:', error);
-        }));
-        // Listener: Solicitudes
-        unsubscribers.push(db.collection('solicitudes').onSnapshot((snapshot) => {
-            const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            console.log('📬 Solicitudes actualizadas:', data.length);
-            setSolicitudes(data);
-        }, (error) => {
-            console.error('Error en listener de solicitudes:', error);
-        }));
-        // Listener: Recuperos
-        unsubscribers.push(db.collection('recuperos').onSnapshot((snapshot) => {
-            const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            console.log('📬 Recuperos actualizados:', data.length);
-            setRecuperos(data);
-        }, (error) => {
-            console.error('Error en listener de recuperos:', error);
-        }));
-        // Listener: Precios
-        unsubscribers.push(db.collection('config').doc('precios').onSnapshot((doc) => {
-            if (doc.exists) {
-                console.log('📬 Precios actualizados');
-                setPrecios(doc.data());
-            }
-        }, (error) => {
-            console.error('Error en listener de precios:', error);
-        }));
-        // Listener: Horarios
-        unsubscribers.push(db.collection('config').doc('horarios').onSnapshot((doc) => {
-            if (doc.exists) {
-                console.log('📬 Horarios actualizados');
-                setHorarios(doc.data());
-            }
-        }, (error) => {
-            console.error('Error en listener de horarios:', error);
-        }));
-        // Listener: CancelacionesAlumno
-        unsubscribers.push(db.collection('cancelacionesAlumno').onSnapshot((snapshot) => {
-            const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            console.log('📬 CancelacionesAlumno actualizadas:', data.length);
-            setCancelacionesAlumno(data);
-        }, (error) => {
-            console.error('Error en listener de cancelacionesAlumno:', error);
-        }));
-        // Listener: Cancelaciones
-        unsubscribers.push(db.collection('cancelaciones').onSnapshot((snapshot) => {
-            const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setCancelaciones(data);
-        }, (error) => {
-            console.error('Error en listener de cancelaciones:', error);
-        }));
-        // Cleanup: desuscribir todos los listeners
+
+        // Config general (todos los autenticados)
+        unsubscribers.push(db.collection('config').doc('precios').onSnapshot(
+            doc => { if (doc.exists) setPrecios(doc.data()); },
+            err => console.error('Error en listener de precios:', err)
+        ));
+        unsubscribers.push(db.collection('config').doc('horarios').onSnapshot(
+            doc => { if (doc.exists) setHorarios(doc.data()); },
+            err => console.error('Error en listener de horarios:', err)
+        ));
+
+        if (esAdmin) {
+            unsubscribers.push(db.collection('alumnos').onSnapshot(
+                snap => setAlumnos(snap.docs.map(doc => ({ id: doc.id, ...doc.data() }))),
+                err => console.error('Error en listener de alumnos:', err)
+            ));
+            unsubscribers.push(db.collection('solicitudes').onSnapshot(
+                snap => setSolicitudes(snap.docs.map(doc => ({ id: doc.id, ...doc.data() }))),
+                err => console.error('Error en listener de solicitudes:', err)
+            ));
+            unsubscribers.push(db.collection('recuperos').onSnapshot(
+                snap => setRecuperos(snap.docs.map(doc => ({ id: doc.id, ...doc.data() }))),
+                err => console.error('Error en listener de recuperos:', err)
+            ));
+            unsubscribers.push(db.collection('cancelacionesAlumno').onSnapshot(
+                snap => setCancelacionesAlumno(snap.docs.map(doc => ({ id: doc.id, ...doc.data() }))),
+                err => console.error('Error en listener de cancelacionesAlumno:', err)
+            ));
+            unsubscribers.push(db.collection('cancelaciones').onSnapshot(
+                snap => setCancelaciones(snap.docs.map(doc => ({ id: doc.id, ...doc.data() }))),
+                err => console.error('Error en listener de cancelaciones:', err)
+            ));
+        } else {
+            // ALUMNO: SOLO su propia ficha y SUS propios registros
+            unsubscribers.push(db.collection('alumnos')
+                .where('email', '==', authUser.email)
+                .onSnapshot(
+                    snap => setAlumnos(snap.docs.map(doc => ({ id: doc.id, ...doc.data() }))),
+                    err => console.error('Error en listener de alumno propio:', err)
+                ));
+            unsubscribers.push(db.collection('solicitudes')
+                .where('alumnoEmail', '==', authUser.email)
+                .onSnapshot(
+                    snap => setSolicitudes(snap.docs.map(doc => ({ id: doc.id, ...doc.data() }))),
+                    err => console.error('Error en listener de solicitudes propias:', err)
+                ));
+            unsubscribers.push(db.collection('recuperos')
+                .where('alumnoEmail', '==', authUser.email)
+                .onSnapshot(
+                    snap => setRecuperos(snap.docs.map(doc => ({ id: doc.id, ...doc.data() }))),
+                    err => console.error('Error en listener de recuperos propios:', err)
+                ));
+            unsubscribers.push(db.collection('cancelacionesAlumno')
+                .where('alumnoEmail', '==', authUser.email)
+                .onSnapshot(
+                    snap => setCancelacionesAlumno(snap.docs.map(doc => ({ id: doc.id, ...doc.data() }))),
+                    err => console.error('Error en listener de cancelaciones propias:', err)
+                ));
+        }
+
         return () => {
-            console.log('🔌 Limpiando todos los listeners');
             unsubscribers.forEach(unsub => unsub());
         };
     }, [authUser]);
