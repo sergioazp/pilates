@@ -140,6 +140,7 @@ button.nombre.recupera{background:var(--success-light);color:var(--success)}
 button.nombre.movido{background:var(--accent-light);color:var(--accent);font-weight:600}
 .nombre.vacas{background:var(--surface2);color:var(--ink3)}
 .ico{width:1.15em;height:1.15em;vertical-align:-.2em;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.ico.ojo{width:20px;height:20px}
+.pestanas{margin:12px 0 16px}.pestanas button{flex:1}
 </style>
 </head>
 <body>
@@ -300,7 +301,10 @@ const FirebaseService = {
             // Obtener email anterior por si cambió
             const docAnterior = await db.collection('alumnos').doc(alumno.id).get();
             const emailAnterior = docAnterior.exists ? docAnterior.data().email : null;
-            await db.collection('alumnos').doc(alumno.id).set(alumno);
+            const { telefono, tabInicial, ...ficha } = alumno;
+            await db.collection('alumnos').doc(alumno.id).set(ficha);
+            if (telefono !== undefined)
+                await db.collection('contactos').doc(alumno.id).set({ telefono });
             // Si el email cambió, actualizar alumnos_autorizados
             if (emailAnterior && emailAnterior !== alumno.email) {
                 // Borrar el viejo
@@ -324,6 +328,7 @@ const FirebaseService = {
         }
     },
     async eliminarAlumno(alumnoId) {
+        await db.collection('contactos').doc(String(alumnoId)).delete().catch(() => { });
         // Obtener email antes de borrar
         const alumnoDoc = await db.collection('alumnos').doc(alumnoId).get();
         const email = alumnoDoc.exists ? alumnoDoc.data().email : null;
@@ -558,15 +563,15 @@ function Vacaciones({ alumno, cancelaciones }) {
             __h("div", { className: "form-group" },
                 __h("label", null, "Vencen el"),
                 __h("input", { type: "date", value: v.vence, onChange: e => e.target.value && cambiar(v.id, { vence: e.target.value }) })),
-            v.dados == null && __h("button", { className: "btn btn-primary", onClick: () => cambiar(v.id, { dados: clasesPerdidas(alumno, v, cancelaciones) }) }, "Dar todos"),
-            __h("button", { className: "btn btn-secondary", onClick: () => borrar(v) }, "Borrar")))),
+            v.dados == null && __h("button", { type: "button", className: "btn btn-primary", onClick: () => cambiar(v.id, { dados: clasesPerdidas(alumno, v, cancelaciones) }) }, "Dar todos"),
+            __h("button", { type: "button", className: "btn btn-secondary", onClick: () => borrar(v) }, "Borrar")))),
         __h("div", { className: "form-group", style: { marginTop: 8 } },
             __h("label", null, "Desde"),
             __h("input", { type: "date", value: desde, onChange: e => setDesde(e.target.value) })),
         __h("div", { className: "form-group" },
             __h("label", null, "Hasta"),
             __h("input", { type: "date", value: hasta, onChange: e => setHasta(e.target.value) })),
-        __h("button", { className: "btn btn-primary", onClick: agregar }, "Cargar vacaciones")));
+        __h("button", { type: "button", className: "btn btn-primary", onClick: agregar }, "Cargar vacaciones")));
 }
 function PagoModal({ alumno, precios, onClose, cancelaciones }) {
     const mes = mesHoy(), pagado = alumno.pagoMes === mes;
@@ -619,7 +624,6 @@ function PagoModal({ alumno, precios, onClose, cancelaciones }) {
                 __h("span", null,
                     __h("button", { className: "btn btn-secondary", disabled: !alumno.extras?.[mes], onClick: () => extra(-1) }, "\u22121"),
                     __h("button", { className: "btn btn-primary", onClick: () => extra(1) }, "+1 recupero"))),
-            __h(Vacaciones, { alumno: alumno, cancelaciones: cancelaciones }),
             pagado ? __h("div", { style: { marginTop: 16 } },
                 __h("span", { className: "badge badge-success" }, "Pagado este mes"),
                 " ",
@@ -1273,6 +1277,7 @@ function AdminDashboard({ alumnos, setAlumnos, horarios, setHorarios, precios, s
             tabActiva === 'cancelaciones' && __h(SolicitudesTab, { solicitudes: solicitudes, alumnos: alumnos, recargarDatos: recargarDatos }),
             tabActiva === 'alumnos' && __h(AlumnosTab, { cancelacionesAlumno: cancelacionesAlumno, alumnos: alumnos, precios: { '5x_semana': 0, ...precios }, horarios: horarios, guardarCambios: guardarCambios, recargarDatos: recargarDatos }),
             tabActiva === 'horarios' && __h("div", null,
+                __h(LugaresLibres, { horarios: horarios, alumnos: alumnos }),
                 __h(HorariosTab, { horarios: horarios, alumnos: alumnos, guardarCambios: guardarCambios }),
                 __h(FeriadosAdmin, null)),
             tabActiva === 'pagos' && __h(PagosTab, { alumnos: alumnos }),
@@ -1476,7 +1481,7 @@ function ResumenTab({ alumnos, cancelaciones }) {
             __h("div", { className: "stat-card" },
                 __h("div", { className: "stat-number" }, recuperacionesPendientes),
                 __h("div", { className: "stat-label" }, "Cancelaciones Pendientes"))),
-        __h("h3", { style: { marginTop: '40px', marginBottom: '20px' } }, "Distribuci\u00F3n por Plan (Click para ver detalle)"),
+        __h("h3", { style: { marginTop: '40px', marginBottom: '20px' } }, "Distribuci\u00F3n por abono (Click para ver detalle)"),
         __h("div", { className: "grid" }, ['1x_semana', '2x_semana', '3x_semana', '4x_semana', '5x_semana'].map(plan => {
             const cantidad = alumnos.filter(a => a.abono === plan).length;
             return (__h("div", { key: plan, className: "card clickable", onClick: () => setModalPlan(plan) },
@@ -1487,7 +1492,7 @@ function ResumenTab({ alumnos, cancelaciones }) {
         })),
         modalPlan && (__h(Modal, { onClose: () => setModalPlan(null) },
             __h("h2", null,
-                "Alumnos con plan ",
+                "Alumnos con abono ",
                 modalPlan.replace('_', ' ').toUpperCase()),
             __h("table", null,
                 __h("thead", null,
@@ -1592,7 +1597,7 @@ function AlumnosTab({ cancelacionesAlumno, alumnos, precios, horarios, guardarCa
         __h("div", { style: { display: 'flex', gap: '10px', marginBottom: '20px', flexWrap: 'wrap', alignItems: 'center' } },
             __h("input", { type: "text", placeholder: "\uD83D\uDD0D Buscar por nombre o email...", value: busqueda, onChange: e => setBusqueda(e.target.value), style: { flex: 1, minWidth: '200px', padding: '10px', borderRadius: '8px', border: '2px solid #e9ecef', fontSize: '0.95rem' } }),
             __h("select", { value: filtro, onChange: (e) => setFiltro(e.target.value), style: { padding: '10px', borderRadius: '8px', border: '2px solid #e9ecef' } },
-                __h("option", { value: "todos" }, "Todos los planes"),
+                __h("option", { value: "todos" }, "Todos los abonos"),
                 __h("option", { value: "1x_semana" }, "1x Semana"),
                 __h("option", { value: "2x_semana" }, "2x Semana"),
                 __h("option", { value: "3x_semana" }, "3x Semana"),
@@ -1614,7 +1619,7 @@ function AlumnosTab({ cancelacionesAlumno, alumnos, precios, horarios, guardarCa
             ". Perdi\u00F3 ",
             clasesPerdidas(a, v, cancelacionesAlumno),
             " clases.",
-            __h("button", { className: "btn btn-primary", onClick: () => setPagando(a.id) }, "Ver y dar recuperos"))))),
+            __h("button", { className: "btn btn-primary", onClick: () => setAlumnoEditando({ ...a, tabInicial: 'vacaciones' }) }, "Ver y dar recuperos"))))),
         pagando && alumnos.some(a => a.id === pagando) && __h(PagoModal, { cancelaciones: cancelacionesAlumno, alumno: alumnos.find(a => a.id === pagando), precios: { '5x_semana': 0, ...precios }, onClose: () => setPagando(null) }),
         !vistaLista && (__h("div", { className: "grid" }, alumnosFiltrados.map(alumno => {
             const pagado = pagaEstesMes(alumno);
@@ -1653,7 +1658,7 @@ function AlumnosTab({ cancelacionesAlumno, alumnos, precios, horarios, guardarCa
                     __h("tr", null,
                         __h("th", null, "Alumno"),
                         __h("th", null, "Email"),
-                        __h("th", null, "Plan"),
+                        __h("th", null, "Abono"),
                         __h("th", null, "Clases"),
                         __h("th", null, "Horarios"),
                         __h("th", null, "Estado"),
@@ -1700,17 +1705,17 @@ function AlumnosTab({ cancelacionesAlumno, alumnos, precios, horarios, guardarCa
                             __h("button", { className: "btn btn-primary", style: { padding: '6px 14px', fontSize: '0.85rem' }, onClick: () => setAlumnoEditando(alumno) }, "\u270E Editar"))));
                 }))))),
         alumnosFiltrados.length === 0 && (__h("div", { className: "alert alert-info" }, "No se encontraron alumnos con ese criterio.")),
-        alumnoEditando && (__h(FormularioAlumno, { alumno: alumnoEditando, horarios: horarios, alumnos: alumnos, onClose: () => setAlumnoEditando(null), onSave: async (alumnoActualizado) => {
+        alumnoEditando && (__h(FormularioAlumno, { cancelaciones: cancelacionesAlumno, alumno: alumnoEditando, horarios: horarios, alumnos: alumnos, onClose: () => setAlumnoEditando(null), onSave: async (alumnoActualizado) => {
                 await guardarCambios('alumno', alumnoActualizado);
                 setAlumnoEditando(null);
             }, precios: { '5x_semana': 0, ...precios } })),
-        mostrarNuevo && (__h(FormularioAlumno, { alumno: null, horarios: horarios, alumnos: alumnos, onClose: () => setMostrarNuevo(false), onSave: async (nuevoAlumno) => {
+        mostrarNuevo && (__h(FormularioAlumno, { cancelaciones: cancelacionesAlumno, alumno: null, horarios: horarios, alumnos: alumnos, onClose: () => setMostrarNuevo(false), onSave: async (nuevoAlumno) => {
                 const maxId = Math.max(...alumnos.map(a => parseInt(a.id)), 0) + 1;
                 await guardarCambios('alumno', { ...nuevoAlumno, id: maxId.toString() });
                 setMostrarNuevo(false);
             }, precios: { '5x_semana': 0, ...precios } }))));
 }
-function FormularioAlumno({ alumno, onClose, onSave, precios, horarios, alumnos }) {
+function FormularioAlumno({ alumno, onClose, onSave, precios, horarios, alumnos, cancelaciones }) {
     const [datos, setDatos] = useState(alumno || {
         nombre: '',
         apellido: '',
@@ -1722,6 +1727,13 @@ function FormularioAlumno({ alumno, onClose, onSave, precios, horarios, alumnos 
         horariosAsignados: [],
         activo: true
     });
+    const [pestana, setPestana] = useState(alumno?.tabInicial || 'datos');
+    const [telefono, setTelefono] = useState(alumno ? undefined : '');
+    React.useEffect(() => {
+        if (alumno)
+            db.collection('contactos').doc(alumno.id).get().then(d => setTelefono(d.data()?.telefono || '')).catch(() => { });
+    }, []);
+    const actual = alumno && (alumnos || []).find(x => x.id === alumno.id);
     const clasesMap = {
         '1x_semana': 4,
         '2x_semana': 8,
@@ -1743,7 +1755,15 @@ function FormularioAlumno({ alumno, onClose, onSave, precios, horarios, alumnos 
     };
     const handleSubmit = (e) => {
         e.preventDefault();
-        onSave(datos);
+        if (!datos.nombre.trim() || !datos.apellido.trim() || !/^\S+@\S+\.\S+$/.test(datos.email)) {
+            setPestana('datos');
+            return popup('Completá nombre, apellido y un email válido.');
+        }
+        const { tabInicial, ...ficha } = datos;
+        // Lo que se guarda desde Vacaciones o Pagos no se pisa con datos viejos
+        if (actual)
+            Object.assign(ficha, { vacaciones: actual.vacaciones || [], extras: actual.extras || {}, pagoMes: actual.pagoMes || null });
+        onSave({ ...ficha, telefono });
     };
     const handleEliminar = async () => {
         if (!await preguntar(`⚠️ ¿ELIMINAR a ${datos.nombre} ${datos.apellido}?\n\nEsto borrará permanentemente al alumno, sus horarios se liberarán y no se podrá recuperar la información.\n\nEscribí "ELIMINAR" para confirmar.`))
@@ -1767,74 +1787,105 @@ function FormularioAlumno({ alumno, onClose, onSave, precios, horarios, alumnos 
     const diasConHorarios = diasOrden.filter(d => horarios[d] && horarios[d].length > 0);
     return (__h(Modal, { onClose: onClose },
         __h("h2", null, alumno ? 'Editar Alumno' : 'Nuevo Alumno'),
-        __h("form", { onSubmit: handleSubmit },
-            __h("div", { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' } },
+        __h("div", { className: "segmento pestanas" }, [['datos', 'Datos'], ['horarios', 'Días y horarios'], ['vacaciones', 'Vacaciones']].map(([id, t]) => __h("button", { type: "button", key: id, className: pestana === id ? 'activo' : '', onClick: () => setPestana(id) }, t))),
+        __h("form", { onSubmit: handleSubmit, noValidate: true },
+            __h("div", { hidden: pestana !== 'datos' },
+                __h("div", { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' } },
+                    __h("div", { className: "form-group" },
+                        __h("label", null, "Nombre"),
+                        __h("input", { value: datos.nombre, onChange: (e) => setDatos({ ...datos, nombre: e.target.value }), required: true })),
+                    __h("div", { className: "form-group" },
+                        __h("label", null, "Apellido"),
+                        __h("input", { value: datos.apellido, onChange: (e) => setDatos({ ...datos, apellido: e.target.value }), required: true }))),
                 __h("div", { className: "form-group" },
-                    __h("label", null, "Nombre"),
-                    __h("input", { value: datos.nombre, onChange: (e) => setDatos({ ...datos, nombre: e.target.value }), required: true })),
+                    __h("label", null, "Email"),
+                    __h("input", { type: "email", value: datos.email, onChange: (e) => setDatos({ ...datos, email: e.target.value }), required: true })),
+                __h("div", { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' } },
+                    __h("div", { className: "form-group" },
+                        __h("label", null, "Abono"),
+                        __h("select", { value: datos.abono, onChange: (e) => handlePlanChange(e.target.value) },
+                            __h("option", { value: "1x_semana" },
+                                "1x Semana \u2014 $",
+                                precios['1x_semana']?.toLocaleString()),
+                            __h("option", { value: "2x_semana" },
+                                "2x Semana \u2014 $",
+                                precios['2x_semana']?.toLocaleString()),
+                            __h("option", { value: "3x_semana" },
+                                "3x Semana \u2014 $",
+                                precios['3x_semana']?.toLocaleString()),
+                            __h("option", { value: "4x_semana" },
+                                "4x Semana \u2014 $",
+                                precios['4x_semana']?.toLocaleString()),
+                            __h("option", { value: "5x_semana" },
+                                "5x Semana \u2014 $",
+                                precios['5x_semana']?.toLocaleString()))),
+                    __h("div", { className: "form-group" },
+                        __h("label", null, "Clases usadas este mes"),
+                        __h("input", { type: "number", min: "0", value: datos.clasesUsadas, onChange: (e) => setDatos({ ...datos, clasesUsadas: parseInt(e.target.value) || 0 }) }))),
                 __h("div", { className: "form-group" },
-                    __h("label", null, "Apellido"),
-                    __h("input", { value: datos.apellido, onChange: (e) => setDatos({ ...datos, apellido: e.target.value }), required: true }))),
-            __h("div", { className: "form-group" },
-                __h("label", null, "Email"),
-                __h("input", { type: "email", value: datos.email, onChange: (e) => setDatos({ ...datos, email: e.target.value }), required: true })),
-            __h("div", { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' } },
+                    __h("label", null, "Tel\u00E9fono (WhatsApp)"),
+                    __h("input", { type: "tel", placeholder: "11 2345 6789", value: telefono || '', disabled: telefono === undefined, onChange: (e) => setTelefono(e.target.value) })),
                 __h("div", { className: "form-group" },
-                    __h("label", null, "Plan"),
-                    __h("select", { value: datos.abono, onChange: (e) => handlePlanChange(e.target.value) },
-                        __h("option", { value: "1x_semana" },
-                            "1x Semana \u2014 $",
-                            precios['1x_semana']?.toLocaleString()),
-                        __h("option", { value: "2x_semana" },
-                            "2x Semana \u2014 $",
-                            precios['2x_semana']?.toLocaleString()),
-                        __h("option", { value: "3x_semana" },
-                            "3x Semana \u2014 $",
-                            precios['3x_semana']?.toLocaleString()),
-                        __h("option", { value: "4x_semana" },
-                            "4x Semana \u2014 $",
-                            precios['4x_semana']?.toLocaleString()),
-                        __h("option", { value: "5x_semana" },
-                            "5x Semana \u2014 ",
-                            precios['5x_semana']?.toLocaleString()))),
+                    __h("label", null,
+                        __h("input", { type: "checkbox", style: { width: 'auto', marginRight: 8 }, checked: datos.activo, onChange: (e) => setDatos({ ...datos, activo: e.target.checked }) }),
+                        "Alumno activo"))),
+            __h("div", { hidden: pestana !== 'horarios' },
                 __h("div", { className: "form-group" },
-                    __h("label", null, "Clases usadas este mes"),
-                    __h("input", { type: "number", min: "0", value: datos.clasesUsadas, onChange: (e) => setDatos({ ...datos, clasesUsadas: parseInt(e.target.value) || 0 }) }))),
-            __h("div", { className: "form-group" },
-                __h("label", { style: { marginBottom: '10px', display: 'block' } },
-                    "D\u00EDas y horarios asignados",
-                    __h("span", { style: { fontWeight: 'normal', color: '#6c757d', marginLeft: '8px', fontSize: '0.85rem' } },
-                        "(",
-                        (datos.horariosAsignados || []).length,
-                        " seleccionados)")),
-                diasConHorarios.length === 0 && (__h("div", { className: "alert alert-info" }, "No hay horarios configurados. Configur\u00E1 los horarios primero en la pesta\u00F1a \"Horarios\".")),
-                __h("div", { style: { display: 'flex', flexDirection: 'column', gap: '12px' } }, diasConHorarios.map(dia => (__h("div", { key: dia },
-                    __h("div", { style: { fontWeight: 600, color: '#495057', marginBottom: '6px', fontSize: '0.9rem' } }, dia),
-                    __h("div", { style: { display: 'flex', flexWrap: 'wrap', gap: '8px' } }, horarios[dia].map(hora => {
-                        const clave = `${dia}-${hora}`;
-                        const seleccionado = (datos.horariosAsignados || []).includes(clave);
-                        return (__h("button", { key: hora, type: "button", onClick: () => toggleHorario(dia, hora), style: {
-                                padding: '8px 16px',
-                                borderRadius: '8px',
-                                border: `2px solid ${seleccionado ? '#823CC6' : '#dee2e6'}`,
-                                background: seleccionado ? '#823CC6' : 'white',
-                                color: seleccionado ? 'white' : '#495057',
-                                cursor: 'pointer',
-                                fontWeight: seleccionado ? 700 : 400,
-                                fontSize: '0.9rem',
-                                transition: 'all 0.2s'
-                            } },
-                            seleccionado ? '✓ ' : '',
-                            hora));
-                    }))))))),
-            __h("div", { className: "form-group" },
-                __h("label", { style: { display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' } },
-                    __h("input", { type: "checkbox", checked: datos.activo, onChange: (e) => setDatos({ ...datos, activo: e.target.checked }), style: { width: 'auto' } }),
-                    "Alumno Activo")),
+                    __h("label", { style: { marginBottom: '10px', display: 'block' } },
+                        "D\u00EDas y horarios asignados",
+                        __h("span", { style: { fontWeight: 'normal', color: '#6c757d', marginLeft: '8px', fontSize: '0.85rem' } },
+                            "(",
+                            (datos.horariosAsignados || []).length,
+                            " seleccionados)")),
+                    diasConHorarios.length === 0 && (__h("div", { className: "alert alert-info" }, "No hay horarios configurados. Configur\u00E1 los horarios primero en la pesta\u00F1a \"Horarios\".")),
+                    __h("div", { style: { display: 'flex', flexDirection: 'column', gap: '12px' } }, diasConHorarios.map(dia => (__h("div", { key: dia },
+                        __h("div", { style: { fontWeight: 600, color: '#495057', marginBottom: '6px', fontSize: '0.9rem' } }, dia),
+                        __h("div", { style: { display: 'flex', flexWrap: 'wrap', gap: '8px' } }, horarios[dia].map(hora => {
+                            const clave = `${dia}-${hora}`;
+                            const seleccionado = (datos.horariosAsignados || []).includes(clave);
+                            return (__h("button", { key: hora, type: "button", onClick: () => toggleHorario(dia, hora), style: {
+                                    padding: '8px 16px',
+                                    borderRadius: '8px',
+                                    border: `2px solid ${seleccionado ? '#823CC6' : '#dee2e6'}`,
+                                    background: seleccionado ? '#823CC6' : 'white',
+                                    color: seleccionado ? 'white' : '#495057',
+                                    cursor: 'pointer',
+                                    fontWeight: seleccionado ? 700 : 400,
+                                    fontSize: '0.9rem',
+                                    transition: 'all 0.2s'
+                                } },
+                                seleccionado ? '✓ ' : '',
+                                hora));
+                        })))))))),
+            __h("div", { hidden: pestana !== 'vacaciones' }, actual ? __h(Vacaciones, { alumno: actual, cancelaciones: cancelaciones || [] }) : __h("div", { className: "alert alert-info" }, "Guard\u00E1 el alumno para poder cargar vacaciones.")),
             __h("div", { style: { display: 'flex', gap: '10px', marginTop: '20px' } },
                 __h("button", { type: "submit", className: "btn btn-primary", style: { flex: 1 } }, "\u2193 Guardar"),
                 __h("button", { type: "button", className: "btn btn-secondary", onClick: onClose, style: { flex: 1 } }, "Cancelar"),
                 alumno && (__h("button", { type: "button", className: "btn btn-danger", onClick: handleEliminar, style: { flex: 1 } }, "\u2717 Eliminar"))))));
+}
+function LugaresLibres({ horarios, alumnos }) {
+    const [soloVacios, setSoloVacios] = React.useState(false);
+    const dias = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
+        .filter(d => (horarios[d] || []).length)
+        .map(d => [d, [...horarios[d]].sort().map(h => {
+            const ocupados = alumnos.filter(a => a.activo !== false && (a.horariosAsignados || []).includes(`${d}-${h}`)).length;
+            return { h, ocupados, libres: Math.max(0, 5 - ocupados) };
+        })]);
+    const total = dias.reduce((t, [, l]) => t + l.reduce((n, x) => n + x.libres, 0), 0);
+    return (__h("div", { className: "card", style: { marginBottom: 16 } },
+        __h("h3", null,
+            "Lugares fijos libres: ",
+            total),
+        __h("label", { className: "value" },
+            __h("input", { type: "checkbox", checked: soloVacios, onChange: e => setSoloVacios(e.target.checked) }),
+            " Ver solo turnos sin nadie asignado"),
+        dias.map(([d, lista]) => (__h("div", { key: d, style: { marginTop: 10 } },
+            __h("b", null, d),
+            __h("br", null),
+            lista.filter(x => !soloVacios || !x.ocupados).map(x => (__h("span", { key: x.h, className: `badge ${!x.libres ? 'gris' : x.ocupados ? 'badge-warning' : 'badge-success'}` },
+                x.h,
+                " \u00B7 ",
+                x.libres ? `${x.libres} libre${x.libres > 1 ? 's' : ''}` : 'completo'))))))));
 }
 function HorariosTab({ horarios, alumnos, guardarCambios }) {
     const [editando, setEditando] = useState(false);
