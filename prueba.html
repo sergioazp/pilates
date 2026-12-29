@@ -134,6 +134,10 @@ dialog::backdrop,.modal{background:rgba(33,23,44,.45);backdrop-filter:blur(5px);
 .nombre{font-size:.8rem;padding:3px 6px;border-radius:6px;margin-top:3px}
 .nombre.baja{background:var(--danger-light);color:var(--danger);text-decoration:line-through}
 .nombre.recupera{background:var(--success-light);color:var(--success);font-weight:600}
+button.nombre{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;cursor:pointer}
+button.nombre:hover{background:var(--accent-light)}
+button.nombre.recupera{background:var(--success-light);color:var(--success)}
+button.nombre.movido{background:var(--accent-light);color:var(--accent);font-weight:600}
 </style>
 </head>
 <body>
@@ -473,7 +477,7 @@ function saldoRecuperos(a, cancelaciones, recuperos) {
     const mes = mesHoy(), delMes = x => x.alumnoId === a.id && String(x.fecha).startsWith(mes);
     const canceladas = cancelaciones.filter(c => delMes(c) && c.puedeRecuperar).length;
     const tope = Math.min(parseInt(a.abono) || 0, canceladas);
-    return Math.max(0, tope + (a.extras?.[mes] || 0) - recuperos.filter(delMes).length);
+    return Math.max(0, tope + (a.extras?.[mes] || 0) - recuperos.filter(r => delMes(r) && !r.movimiento).length);
 }
 function PagoModal({ alumno, precios, onClose }) {
     const mes = mesHoy(), pagado = alumno.pagoMes === mes;
@@ -1191,6 +1195,7 @@ function AdminDashboard({ alumnos, setAlumnos, horarios, setHorarios, precios, s
 }
 function CalendarioAdminTab({ alumnos, cancelacionesAlumno, horarios, recuperos }) {
     const [modo, setModo] = useState('semana');
+    const [mov, setMov] = useState(null);
     const [diaSel, setDiaSel] = useState((new Date().getDay() + 6) % 7);
     const [semanaSeleccionada, setSemanaSeleccionada] = useState(new Date());
     const obtenerNombreCorto = (alumno) => {
@@ -1212,7 +1217,7 @@ function CalendarioAdminTab({ alumnos, cancelacionesAlumno, horarios, recuperos 
         // Alumnos con recupero aprobado para esta fecha/hora
         const conRecupero = (recuperos || [])
             .filter(r => r.fecha === fechaStr && r.hora === hora && r.estado === 'aprobado')
-            .map(r => ({ id: r.alumnoId, nombre: r.alumnoNombre?.split(' ')[0] || '', apellido: r.alumnoNombre?.split(' ')[1] || '', esRecupero: true }));
+            .map(r => ({ id: r.alumnoId, nombre: r.alumnoNombre?.split(' ')[0] || '', apellido: r.alumnoNombre?.split(' ')[1] || '', esRecupero: true, movimiento: r.movimiento, clave: r.clave }));
         return [...regulares, ...conRecupero];
     };
     const obtenerCancelacionesEnHorario = (fecha, hora) => {
@@ -1241,6 +1246,46 @@ function CalendarioAdminTab({ alumnos, cancelacionesAlumno, horarios, recuperos 
             .flatMap(a => (a.horariosAsignados || []).filter(h => h.split('-')[0] === diaSemana).map(h => h.split('-')[1]));
         return [...new Set([...horariosActivos, ...horariosConAlumnos])].sort();
     };
+    const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    const destino = mov?.fecha ? new Date(mov.fecha + 'T00:00:00') : null;
+    const feriado = destino && FERIADOS_FIJOS.includes(mov.fecha);
+    const horasDestino = destino && !feriado ? obtenerHorariosConClasesEnFecha(destino) : [];
+    const tocar = async (x, f, hora) => {
+        if (x.movimiento) {
+            if (!await preguntar(`¿Deshacer el cambio de ${x.nombre}? Vuelve a su horario original.`))
+                return;
+            const lote = db.batch();
+            lote.delete(db.collection('recuperos').doc(x.clave));
+            lote.delete(db.collection('cancelacionesAlumno').doc(x.clave));
+            await lote.commit().catch(() => popup('No se pudo deshacer el cambio.'));
+        }
+        else if (!x.esRecupero) {
+            setMov({ alumno: x, origen: fechaLocal(f), horaOrigen: hora, fecha: fechaLocal(f), hora: '' });
+        }
+    };
+    const confirmarMovimiento = async () => {
+        const { alumno, origen, horaOrigen, fecha, hora } = mov;
+        if (!hora)
+            return popup('Elegí el nuevo horario.');
+        const presentes = obtenerAlumnosEnHorario(destino, hora);
+        if (presentes.some(x => x.id === alumno.id))
+            return popup(`${alumno.nombre} ya está en ese turno.`);
+        if (presentes.length >= 5 && !await preguntar(`Ese turno ya tiene ${presentes.length} alumnos (lo normal son 5). ¿Agregar igual como excepción?`))
+            return;
+        const clave = `mov_${alumno.id}_${origen}_${horaOrigen.replace(':', '')}`;
+        const nombre = `${alumno.nombre} ${alumno.apellido}`;
+        const base = { alumnoId: alumno.id, alumnoNombre: nombre, alumnoEmail: alumno.email || '', movimiento: true, clave };
+        const lote = db.batch();
+        lote.set(db.collection('cancelacionesAlumno').doc(clave), { ...base, fecha: origen, hora: horaOrigen, dia: DIAS[new Date(origen + 'T00:00:00').getDay()], puedeRecuperar: false });
+        lote.set(db.collection('recuperos').doc(clave), { ...base, fecha, hora, dia: DIAS[destino.getDay()], estado: 'aprobado' });
+        try {
+            await lote.commit();
+            setMov(null);
+        }
+        catch (e) {
+            popup('No se pudo guardar el cambio.');
+        }
+    };
     const semana = obtenerDiasDeSemanConClases();
     const abrev = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
     const horasDe = (f) => FERIADOS_FIJOS.includes(fechaLocal(f)) ? [] : [...new Set([
@@ -1265,8 +1310,10 @@ function CalendarioAdminTab({ alumnos, cancelacionesAlumno, horarios, recuperos 
                     React.createElement("span", { className: `badge ${presentes.length >= 5 ? 'badge-warning' : 'badge-info'}` },
                         presentes.length,
                         "/5")),
-                canceladas.map((c, i) => React.createElement("div", { key: 'c' + i, className: "nombre baja" }, obtenerNombreCorto(alumnos.find(x => x.id === c.alumnoId)) || c.alumnoNombre)),
-                presentes.map((x, i) => React.createElement("div", { key: x.id + '-' + i, className: `nombre ${x.esRecupero ? 'recupera' : ''}` }, obtenerNombreCorto(x)))));
+                canceladas.filter(c => !c.movimiento).map((c, i) => React.createElement("div", { key: 'c' + i, className: "nombre baja" }, obtenerNombreCorto(alumnos.find(x => x.id === c.alumnoId)) || c.alumnoNombre)),
+                presentes.map((x, i) => React.createElement("button", { key: x.id + '-' + i, onClick: () => tocar(x, f, hora), className: `nombre ${x.movimiento ? 'movido' : x.esRecupero ? 'recupera' : ''}` },
+                    obtenerNombreCorto(x),
+                    x.movimiento && ' ↔'))));
         })));
     return (React.createElement("div", null,
         React.createElement("div", { className: "titulo" },
@@ -1286,7 +1333,34 @@ function CalendarioAdminTab({ alumnos, cancelacionesAlumno, horarios, recuperos 
                 abrev[f.getDay()],
                 " ",
                 f.getDate()))),
-        React.createElement("div", { className: `semana ${modo}` }, modo === 'semana' ? visibles.map(columna) : columna(elegido))));
+        React.createElement("div", { className: `semana ${modo}` }, modo === 'semana' ? visibles.map(columna) : columna(elegido)),
+        React.createElement("p", { className: "value" }, "Toc\u00E1 un alumno para moverlo de horario por una fecha. \u2194 indica un cambio: tocalo para deshacerlo."),
+        mov && (React.createElement("div", { className: "modal", onClick: () => setMov(null) },
+            React.createElement("div", { className: "modal-content", onClick: e => e.stopPropagation() },
+                React.createElement("div", { className: "modal-header" },
+                    React.createElement("h3", null,
+                        "Mover a ",
+                        mov.alumno.nombre),
+                    React.createElement("button", { className: "close-btn", onClick: () => setMov(null) }, "\u00D7")),
+                React.createElement("p", { className: "value" },
+                    "Turno actual: ",
+                    mov.origen.split('-').reverse().join('/'),
+                    " a las ",
+                    mov.horaOrigen,
+                    ". El cambio vale solo por esa vez y no afecta sus recuperos."),
+                React.createElement("div", { className: "form-group" },
+                    React.createElement("label", null, "Nueva fecha"),
+                    React.createElement("input", { type: "date", value: mov.fecha, onChange: e => setMov({ ...mov, fecha: e.target.value, hora: '' }) })),
+                React.createElement("div", { className: "form-group" },
+                    React.createElement("label", null, "Nuevo horario"),
+                    React.createElement("select", { value: mov.hora, onChange: e => setMov({ ...mov, hora: e.target.value }) },
+                        React.createElement("option", { value: "" }, feriado ? 'Es feriado' : 'Elegir'),
+                        horasDestino.filter(h => !(mov.fecha === mov.origen && h === mov.horaOrigen)).map(h => React.createElement("option", { key: h, value: h },
+                            h,
+                            " (",
+                            obtenerAlumnosEnHorario(destino, h).length,
+                            "/5)")))),
+                React.createElement("button", { className: "btn btn-primary", onClick: confirmarMovimiento }, "Mover"))))));
 }
 function ResumenTab({ alumnos, cancelaciones }) {
     const [modalPlan, setModalPlan] = useState(null);
@@ -1884,14 +1958,15 @@ function AlumnoDashboard({ alumno, alumnos, horarios, precios, cancelaciones, se
             const estaCancelada = cancelacionesAlumno.some(c => c.alumnoId === alumno.id &&
                 c.fecha === fechaStr &&
                 c.hora === hora);
-            return { fecha: fechaStr, dia, hora, horario: h, cancelada: estaCancelada, tipo: 'regular' };
+            const movida = cancelacionesAlumno.some(c => c.movimiento && c.alumnoId === alumno.id && c.fecha === fechaStr && c.hora === hora);
+            return { fecha: fechaStr, dia, hora, horario: h, cancelada: estaCancelada, movida, tipo: 'regular' };
         });
         // Recuperos aprobados para esta fecha
         const clasesRecupero = (recuperos || [])
             .filter(r => r.fecha === fechaStr && r.alumnoId === alumno.id && r.estado === 'aprobado')
             .map(r => ({
             fecha: fechaStr, dia: r.dia, hora: r.hora,
-            horario: `${r.dia}-${r.hora}`, cancelada: false, tipo: 'recupero'
+            horario: `${r.dia}-${r.hora}`, cancelada: false, tipo: r.movimiento ? 'movido' : 'recupero'
         }));
         // Solicitudes pendientes de recupero para esta fecha
         const clasesPendientes = (solicitudes || [])
@@ -1953,12 +2028,13 @@ function AlumnoDashboard({ alumno, alumnos, horarios, precios, cancelaciones, se
                     .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
                 if (proximas.length === 0)
                     return React.createElement("div", { className: "alert alert-info" }, "No ten\u00E9s pr\u00F3ximas clases en este mes.");
-                return proximas.map(c => {
+                return proximas.filter(c => !c.movida).map(c => {
                     const f = new Date(c.fecha + 'T00:00:00');
-                    const [tipo, clase, nota] = c.cancelada ? ['Cancelada', 'gris', '']
-                        : c.tipo === 'pendiente' ? ['Pendiente', 'badge-warning', 'Esperando aprobación']
-                            : c.tipo === 'recupero' ? ['Recupero', 'badge-success', 'Clase de recupero confirmada']
-                                : ['Regular', 'badge-info', ''];
+                    const [tipo, clase, nota] = c.tipo === 'movido' ? ['Reprogramada', 'badge-info', 'Tu profesora cambió el horario de esta clase']
+                        : c.cancelada ? ['Cancelada', 'gris', '']
+                            : c.tipo === 'pendiente' ? ['Pendiente', 'badge-warning', 'Esperando aprobación']
+                                : c.tipo === 'recupero' ? ['Recupero', 'badge-success', 'Clase de recupero confirmada']
+                                    : ['Regular', 'badge-info', ''];
                     return (React.createElement("div", { key: `${c.fecha}-${c.hora}-${c.tipo}`, className: "agenda-item" },
                         React.createElement("div", null,
                             React.createElement("div", { className: "fecha" },
@@ -1973,7 +2049,7 @@ function AlumnoDashboard({ alumno, alumnos, horarios, precios, cancelaciones, se
                                 c.hora,
                                 " hs"),
                             nota && React.createElement("div", { className: "value" }, nota)),
-                        !c.cancelada && c.tipo !== 'pendiente' && c.tipo !== 'recupero' &&
+                        !c.cancelada && c.tipo !== 'pendiente' && c.tipo !== 'recupero' && c.tipo !== 'movido' &&
                             React.createElement("button", { className: "btn cancelar", onClick: () => handleCancelar(c.horario, c.fecha) }, "Cancelar clase")));
                 });
             })() : (React.createElement("div", { style: { display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '5px' } },
@@ -1988,9 +2064,9 @@ function AlumnoDashboard({ alumno, alumnos, horarios, precios, cancelaciones, se
                     } },
                     React.createElement("div", { className: "cal-num", style: { fontWeight: 'bold', color: dia.esHoy ? '#823CC6' : '#495057', marginBottom: '5px' } }, dia.numero),
                     dia.esFeriado && (React.createElement("div", { style: { fontSize: '0.75rem', color: '#ff9800', fontWeight: 'bold', marginBottom: '5px' } }, "Fer.")),
-                    dia.clases.map((clase, idx) => {
+                    dia.clases.filter(c => !c.movida).map((clase, idx) => {
                         const estaCancelada = clase.cancelada;
-                        const esRecupero = clase.tipo === 'recupero';
+                        const esRecupero = clase.tipo === 'recupero' || clase.tipo === 'movido';
                         const esPendiente = clase.tipo === 'pendiente';
                         const fechaClaseObj = new Date(`${clase.fecha}T${clase.hora}:00`);
                         const yaPaso = fechaClaseObj < new Date();
