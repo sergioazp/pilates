@@ -293,7 +293,7 @@ const HeaderLogoSVG = ({ width = 160, style = {} }) => (__h("svg", { viewBox: "0
 const FirebaseService = {
     // Alumnos
     async obtenerAlumnos() {
-        const snapshot = await db.collection('alumnos').get();
+        const snapshot = await leer('alumnos').get();
         return snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
     },
     async guardarAlumno(alumno) {
@@ -363,7 +363,7 @@ const FirebaseService = {
     },
     // Cancelaciones
     async obtenerCancelaciones() {
-        const snapshot = await db.collection('cancelaciones').get();
+        const snapshot = await leer('cancelaciones').get();
         return snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
     },
     async guardarCancelacion(cancelacion) {
@@ -371,7 +371,7 @@ const FirebaseService = {
             await db.collection('cancelaciones').doc(cancelacion.id.toString()).set(cancelacion);
         }
         else {
-            const snapshot = await db.collection('cancelaciones').get();
+            const snapshot = await leer('cancelaciones').get();
             const newId = snapshot.docs.length + 1;
             await db.collection('cancelaciones').doc(newId.toString()).set({ ...cancelacion, id: newId });
         }
@@ -385,7 +385,7 @@ const FirebaseService = {
         return snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
     },
     async obtenerTodasCancelacionesAlumno() {
-        const snapshot = await db.collection('cancelacionesAlumno').get();
+        const snapshot = await leer('cancelacionesAlumno').get();
         return snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
     },
     async guardarCancelacionAlumno(cancelacionAlumno) {
@@ -400,7 +400,7 @@ const FirebaseService = {
     },
     // Solicitudes
     async obtenerSolicitudes() {
-        const snapshot = await db.collection('solicitudes').get();
+        const snapshot = await leer('solicitudes').get();
         return snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
     },
     async guardarSolicitud(solicitud) {
@@ -419,7 +419,7 @@ const FirebaseService = {
     },
     // Recuperos (clases puntuales aprobadas)
     async obtenerRecuperos() {
-        const snapshot = await db.collection('recuperos').get();
+        const snapshot = await leer('recuperos').get();
         return snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
     },
     async guardarRecupero(recupero) {
@@ -470,6 +470,14 @@ function __h(tipo, props, ...hijos) {
     };
     const p = props && (props.placeholder || props.title) ? { ...props, ...(props.placeholder && { placeholder: sinIconos(props.placeholder) }), ...(props.title && { title: sinIconos(props.title) }) } : props;
     return React.createElement(tipo, p, ...hijos.map(pintar));
+}
+// El alumno solo consulta sus propios documentos; las reglas rechazan el resto
+let SESION = null;
+function leer(nombre) {
+    const col = db.collection(nombre);
+    if (!SESION || SESION.admin)
+        return col;
+    return nombre === 'alumnos' ? col.where('email', '==', SESION.email) : col.where('alumnoId', '==', SESION.id);
 }
 function abrirPopup(msg, botones, conTexto) {
     return new Promise(resolve => {
@@ -736,8 +744,17 @@ function App() {
     }, [authUser, alumnosBase.map(x => x.email).join()]);
     // PASO 1: Detectar estado de autenticación (esto es lo ÚNICO que corre sin auth)
     useEffect(() => {
-        const unsubscribe = firebase.auth().onAuthStateChanged((user) => {
-            console.log('🔑 Auth state changed:', user ? user.email : 'no user');
+        const unsubscribe = firebase.auth().onAuthStateChanged(async (user) => {
+            SESION = null;
+            if (user) {
+                const admin = user.email === 'marinapilatesestudio@gmail.com';
+                let id = '';
+                if (!admin) {
+                    const s = await db.collection('alumnos').where('email', '==', user.email).limit(1).get().catch(() => null);
+                    id = s?.docs[0]?.id || '';
+                }
+                SESION = { admin, id, email: user.email };
+            }
             setAuthUser(user);
             setCargando(false);
         });
@@ -759,7 +776,7 @@ function App() {
         console.log('📡 Usuario autenticado, iniciando listeners...');
         const unsubscribers = [];
         // Listener: Alumnos
-        unsubscribers.push(db.collection('alumnos').onSnapshot((snapshot) => {
+        unsubscribers.push(leer('alumnos').onSnapshot((snapshot) => {
             const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             console.log('📬 Alumnos actualizados:', data.length);
             setAlumnos(data);
@@ -767,7 +784,7 @@ function App() {
             console.error('Error en listener de alumnos:', error);
         }));
         // Listener: Solicitudes
-        unsubscribers.push(db.collection('solicitudes').onSnapshot((snapshot) => {
+        unsubscribers.push(leer('solicitudes').onSnapshot((snapshot) => {
             const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             console.log('📬 Solicitudes actualizadas:', data.length);
             setSolicitudes(data);
@@ -775,7 +792,7 @@ function App() {
             console.error('Error en listener de solicitudes:', error);
         }));
         // Listener: Recuperos
-        unsubscribers.push(db.collection('recuperos').onSnapshot((snapshot) => {
+        unsubscribers.push(leer('recuperos').onSnapshot((snapshot) => {
             const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             console.log('📬 Recuperos actualizados:', data.length);
             setRecuperos(data);
@@ -801,7 +818,7 @@ function App() {
             console.error('Error en listener de horarios:', error);
         }));
         // Listener: CancelacionesAlumno
-        unsubscribers.push(db.collection('cancelacionesAlumno').onSnapshot((snapshot) => {
+        unsubscribers.push(leer('cancelacionesAlumno').onSnapshot((snapshot) => {
             const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             console.log('📬 CancelacionesAlumno actualizadas:', data.length);
             setCancelacionesAlumno(data);
@@ -809,7 +826,7 @@ function App() {
             console.error('Error en listener de cancelacionesAlumno:', error);
         }));
         // Listener: Cancelaciones
-        unsubscribers.push(db.collection('cancelaciones').onSnapshot((snapshot) => {
+        unsubscribers.push(leer('cancelaciones').onSnapshot((snapshot) => {
             const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             setCancelaciones(data);
         }, (error) => {
@@ -2360,7 +2377,7 @@ function AlumnoDashboard({ alumno, alumnos, horarios, precios, cancelaciones, se
             // Calcular si quedan más de 3 horas
             const horasRestantes = (fechaClase - ahora) / (1000 * 60 * 60);
             const puedeRecuperar = horasRestantes >= 3;
-            if (!await preguntar(`¿Confirmar cancelación de ${horario}?`)) {
+            if (!await preguntar(`¿Confirmar cancelación de la clase del ${['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][new Date(fechaStr + 'T00:00:00').getDay()]} ${día}/${mes}/${año.slice(2)} - ${horario.split('-')[1].replace(/^0/, '')} hs?`)) {
                 return;
             }
             // Guardar cancelación específica (fecha + alumno + horario)
@@ -2437,18 +2454,9 @@ function TabRecuperar({ alumno, alumnos, horarios, cancelacionesAlumno, recupero
     const CAPACIDAD_MAX = 5;
     const [semanas, setSemanas] = useState(2); // cuántas semanas mostrar hacia adelante
     // Calcular ocupados en un slot fecha+hora específico
-    const calcularOcupados = (fechaStr, diaSemana, hora) => {
-        // Alumnos con ese horario recurrente
-        const conHorario = alumnos.filter(a => !enVacaciones(a, fechaStr) &&
-            (a.horariosAsignados || []).includes(`${diaSemana}-${hora}`));
-        // Menos los que cancelaron ese día específico
-        const cancelados = cancelacionesAlumno.filter(c => c.fecha === fechaStr && c.hora === hora && c.estado !== 'recuperado').map(c => c.alumnoId);
-        const regulares = conHorario.filter(a => !cancelados.includes(a.id)).length;
-        // Más los recuperos aprobados para esa fecha/hora
-        const conRecupero = (recuperos || []).filter(r => r.fecha === fechaStr && r.hora === hora && r.estado === 'aprobado').length;
-        return regulares + conRecupero;
-    };
-    // Generar todos los slots disponibles en los próximos N días
+    const [ocupacion, setOcupacion] = useState(null);
+    React.useEffect(() => db.collection('publico').doc('ocupacion').onSnapshot(d => setOcupacion(d.data()?.turnos || false), () => setOcupacion(false)), []);
+    const calcularOcupados = (fechaStr, diaSemana, hora) => ocupacion?.[`${fechaStr}_${hora}`] || 0;
     const generarSlotsDisponibles = () => {
         const slots = [];
         const hoy = new Date();
@@ -2500,6 +2508,8 @@ function TabRecuperar({ alumno, alumnos, horarios, cancelacionesAlumno, recupero
             return a.hora.localeCompare(b.hora);
         });
     };
+    if (!ocupacion)
+        return __h("div", { className: "alert alert-info" }, ocupacion === null ? 'Cargando lugares…' : 'Todavía no están disponibles los cupos. Avisale a Marina.');
     const slots = generarSlotsDisponibles();
     // Solicitudes rechazadas del alumno
     const solicitudesRechazadas = (solicitudes || []).filter(s => s.alumnoId === alumno.id && s.estado === 'rechazada');
