@@ -473,6 +473,7 @@ function __h(tipo, props, ...hijos) {
 }
 // El alumno solo consulta sus propios documentos; las reglas rechazan el resto
 let SESION = null;
+let ACTIVANDO = false; // sesión temporal de "Activar mi cuenta": la pantalla la ignora
 function leer(nombre) {
     const col = db.collection(nombre);
     if (!SESION || SESION.admin)
@@ -745,6 +746,8 @@ function App() {
     // PASO 1: Detectar estado de autenticación (esto es lo ÚNICO que corre sin auth)
     useEffect(() => {
         const unsubscribe = firebase.auth().onAuthStateChanged(async (user) => {
+            if (ACTIVANDO && user)
+                return;
             SESION = null;
             if (user) {
                 const admin = user.email === 'marinapilatesestudio@gmail.com';
@@ -991,6 +994,7 @@ function LoginScreen({ onLogin, alumnos }) {
             // 2. Crear usuario temporal en Firebase Auth con contraseña random
             const passwordTemporal = crypto.randomUUID() + 'Aa1!';
             let userCredential;
+            ACTIVANDO = true;
             try {
                 userCredential = await firebase.auth().createUserWithEmailAndPassword(emailNormalizado, passwordTemporal);
             }
@@ -998,6 +1002,7 @@ function LoginScreen({ onLogin, alumnos }) {
                 if (createError.code === 'auth/email-already-in-use') {
                     // El usuario ya existe en Auth, enviar reset directamente
                     await firebase.auth().sendPasswordResetEmail(emailNormalizado);
+                    ACTIVANDO = false;
                     setExito('📧 Ya tenés una cuenta creada. Te reenviamos el email para que definas tu contraseña. Revisá tu bandeja de entrada y spam.');
                     setCargando(false);
                     return;
@@ -1006,6 +1011,7 @@ function LoginScreen({ onLogin, alumnos }) {
             }
             if (!(await db.collection('alumnos_autorizados').doc(emailNormalizado).get().catch(() => ({}))).exists) {
                 await userCredential.user.delete();
+                ACTIVANDO = false;
                 setError('❌ Este email no está autorizado. Contactá a Marina Pilates.');
                 setCargando(false);
                 return;
@@ -1024,6 +1030,11 @@ function LoginScreen({ onLogin, alumnos }) {
             else {
                 setError('Error al activar la cuenta. Intentá de nuevo o contactá a Marina Pilates.');
             }
+        }
+        if (ACTIVANDO) {
+            if (firebase.auth().currentUser)
+                await firebase.auth().signOut();
+            ACTIVANDO = false;
         }
         setCargando(false);
     };
