@@ -339,11 +339,13 @@ const FirebaseService = {
             const autSnap = await db.collection('alumnos_autorizados').where('email', '==', email).get();
             autSnap.forEach(doc => doc.ref.delete());
         }
-        // Eliminar sus cancelaciones
-        const cancelaciones = await db.collection('cancelacionesAlumno').where('alumnoId', '==', alumnoId).get();
-        const batch = db.batch();
-        cancelaciones.forEach(doc => batch.delete(doc.ref));
-        await batch.commit();
+        // Eliminar sus cancelaciones, recuperos y solicitudes (los pagos quedan como historial)
+        for (const nombre of ['cancelacionesAlumno', 'recuperos', 'solicitudes']) {
+            const snap = await db.collection(nombre).where('alumnoId', '==', alumnoId).get();
+            const batch = db.batch();
+            snap.forEach(doc => batch.delete(doc.ref));
+            await batch.commit();
+        }
     },
     // Horarios
     async obtenerHorarios() {
@@ -1738,8 +1740,9 @@ function AlumnosTab({ cancelacionesAlumno, alumnos, precios, horarios, guardarCa
                 setAlumnoEditando(null);
             }, precios: { '5x_semana': 0, ...precios } })),
         mostrarNuevo && (__h(FormularioAlumno, { cancelaciones: cancelacionesAlumno, alumno: null, horarios: horarios, alumnos: alumnos, onClose: () => setMostrarNuevo(false), onSave: async (nuevoAlumno) => {
-                const maxId = Math.max(...alumnos.map(a => parseInt(a.id)), 0) + 1;
-                await guardarCambios('alumno', { ...nuevoAlumno, id: maxId.toString() });
+                // ID aleatorio: nunca se reutiliza el de un alumno borrado
+                const nuevoId = db.collection('alumnos').doc().id;
+                await guardarCambios('alumno', { ...nuevoAlumno, id: nuevoId });
                 setMostrarNuevo(false);
             }, precios: { '5x_semana': 0, ...precios } }))));
 }
